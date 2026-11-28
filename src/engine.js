@@ -21,15 +21,13 @@ import { SCHOOL_EVENTS, allowanceOf, STAGE_PAY, STAGE_PAY_NAME } from './data/sc
 import { LIFE_EVENTS } from './data/life.js';
 import { SPOTLIGHT_EVENTS } from './data/spotlight.js';
 import { CEREMONY_EVENTS } from './data/ceremony.js';
-import { ELDER_EVENTS } from './data/elder.js';
-import * as EL from './elder.js';
 import * as LIFE from './life.js';
 import { statCheck, clampP, clamp, rand, randInt, pick, chance, weighted, won, has } from './rules.js';
 
 // 연봉이 높을수록 인상률이 줄어든다 (1억 언저리부터 체감)
 export const damp = (s, pct) => pct * clamp(1.3 - s.salary / 14000, 0.05, 1);
 
-const ALL_EVENTS = [...EVENTS, ...SCHOOL_EVENTS, ...LIFE_EVENTS, ...SPOTLIGHT_EVENTS, ...CEREMONY_EVENTS, ...ELDER_EVENTS];
+const ALL_EVENTS = [...EVENTS, ...SCHOOL_EVENTS, ...LIFE_EVENTS, ...SPOTLIGHT_EVENTS, ...CEREMONY_EVENTS];
 export const EV = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));
 export const typeOf = (id) => COMPANY_TYPES.find((x) => x.id === id);
 const W = (e, s) => (typeof e.weight === 'function' ? e.weight(s) : e.weight || 0);
@@ -124,12 +122,8 @@ export function deserialize(str) {
 }
 
 // ───────────── 집중 ─────────────
-// 은퇴 후에도 나올 수 있는 가족 이벤트
-const ELDER_OK = ['mr_remind', 'mr_health', 'mr_retire', 'mr_rut', 'love_fight'];
-
 export function focusOptions(s) {
   if (s.mode === 'student') return SC.schoolFocusOptions(s);
-  if (s.mode === 'retired') return EL.elderFocusOptions();
   const fam = s.love && (s.love.status === 'dating' || s.love.status === 'married' || s.kids.length) ? [{ id: 'family', ...FOCUS.family }] : [];
   if (s.mode === 'ceo') return Object.keys(CEO_FOCUS).map((id) => ({ id, ...CEO_FOCUS[id] })).concat(fam);
   const ids = s.mode === 'employed' ? FOCUS_EMPLOYED : s.mode === 'leave' ? FOCUS_JOBLESS.filter((x) => x !== 'portfolio') : FOCUS_JOBLESS;
@@ -189,23 +183,9 @@ export function tick(s) {
     return;
   }
 
-  // 엔딩 뒤 이어 살 때 60세가 되면 은퇴한다. 회사를 운영 중인 대표는 직접 물러날 때까지 계속 경영한다
-  if (s.ext && s.mode !== 'retired' && s.mode !== 'student' && s.mode !== 'ceo' && s.age >= 60) EL.retire(s, 0);
-  if (s.mode === 'retired') {
-    EL.elderMonth(s, (id) => end(s, id));
-    if (s.ending) return;
-    commonMonth(s);
-    LIFE.lifeMonth(s);
-    // 노년 이벤트만 뽑는다 (가족 이벤트 일부 포함)
-    if (s.t - (s.lastRandT ?? -99) >= 4 && Math.random() < 0.14) {
-      const pool = ALL_EVENTS.filter((e) => (e.elder || ELDER_OK.includes(e.id)) && W(e, s) > 0 && (!e.once || !s.done.includes(e.id)) && cooled(e, s) && (!e.cond || e.cond(s)));
-      const ev = pickFresh(pool, s);
-      if (ev) { markSeen(s, ev); queue(s, ev.id); s.lastRandT = s.t; }
-    }
-    if (m === 10) queue(s, 'life_04');
-    advance(s);
-    return;
-  }
+  // 엔딩 뒤 다시 일하던 사람은 60세에 은퇴하며 게임이 끝난다. 예전 저장의 은퇴 생활도 여기서 끝낸다
+  // (회사를 운영 중인 대표는 직접 물러날 때까지 계속 경영한다)
+  if (s.ext && s.mode !== 'student' && s.mode !== 'ceo' && (s.age >= 60 || s.mode === 'retired')) { end(s, 'end_retire', true); return; }
 
   // 1. 집중 항목에 따른 스탯 변화
   if (s.mode === 'ceo') {
@@ -213,7 +193,7 @@ export function tick(s) {
     // 60세가 넘은 대표도 늙는다 (은퇴 생활과 같은 속도)
     if (s.ext && s.age >= 60 && s.mode === 'ceo') s.stats.health = Math.max(0, s.stats.health - (0.12 + (s.age - 60) * 0.012));
     // 65세부터는 몸이 갑자기 경영을 허락하지 않을 수 있다 (75세 연 12%, 85세 연 22% 정도)
-    if (s.ext && s.age >= 65 && s.mode === 'ceo' && Math.random() < (s.age - 64) * 0.001) { stepDown(s, '갑자기 쓰러져 병원에 실려 갔다. '); return; }
+    if (s.ext && s.age >= 65 && s.mode === 'ceo' && Math.random() < (s.age - 64) * 0.001) { stepDown(s, '갑자기 쓰러져 병원에 실려 갔다. ', 'end_health'); return; }
   } else personMonth(s);
   commonMonth(s);
 
@@ -472,7 +452,7 @@ function checkEndings(s) {
     if (!s.queue.some((q) => q.id === 'life_break' || q.id === 'life_03')) queue(s, 'life_break');
   }
   // 엔딩 뒤에도 경영하던 대표가 쓰러지면 경영에서 물러나 은퇴 생활로 간다
-  if (s.stats.health <= 0 && s.ext && s.mode === 'ceo' && s.healthZero >= 1) return stepDown(s, '건강이 더는 버티지 못했다. ');
+  if (s.stats.health <= 0 && s.ext && s.mode === 'ceo' && s.healthZero >= 1) return stepDown(s, '건강이 더는 버티지 못했다. ', 'end_health');
   if (s.stats.health <= 0) {
     if (s.healthZero >= 1) return end(s, 'end_health');
     s.healthZero = 1;
@@ -504,9 +484,10 @@ function heldStake(s) {
   s.record.maxValuation = Math.max(s.record.maxValuation, val);
 }
 
-export function end(s, id) {
+// force: 엔딩 뒤 이어 사는 중에도 진짜로 끝낸다 (물러나기·정년·매각)
+export function end(s, id, force = false) {
   if (s.ending) return;
-  if (s.ext && id !== 'end_death') { if (id === 'end_bankrupt') personalRecovery(s); return; }
+  if (s.ext && !force) { if (id === 'end_bankrupt') personalRecovery(s); return; }
   s.ending = id;
   s.endT = s.t;
   if (s.mode === 'employed' && s.company) s.lastTitle = `${s.company.name} ${rankName(s)}`;
@@ -520,19 +501,24 @@ export function end(s, id) {
   s.result = buildResult(s);
 }
 
-// 대표가 경영에서 물러나 은퇴한다 (지분은 은퇴 처리에서 정리)
-export function stepDown(s, why = '') {
+// 엔딩 뒤 계속 경영하던 대표가 물러난다 → 게임이 끝난다 (지분 가치는 결과 카드에 남는다)
+export function stepDown(s, why = '', id = 'end_ceo_retire') {
   if (s.mode !== 'ceo' || !s.startup) return false;
-  const held = Math.round(CO.estValue(s) * (s.startup.equity ?? 1));
   log(s, 'chore', `${why}${s.age}세, ${s.startup.name} 대표에서 물러난다`);
-  EL.retire(s, held);
+  end(s, id, true);
   return true;
 }
 
-// 엔딩을 본 뒤 계속 살아간다 (은퇴 생활). 죽음 엔딩 뒤에는 불가
+// 엔딩 뒤 이어 갈 수 있는가: 55세 전이면 다시 일을 찾고, 55세 이후에는 회사를 운영 중인 대표만 계속 경영한다
+export function canContinue(s) {
+  if (!s || !s.ending || s.ending === 'end_death' || s.ext) return false;
+  if (s.age < 55) return true;
+  return s.mode === 'ceo' && !!s.startup && !['end_exit', 'end_bankrupt', 'end_health'].includes(s.ending);
+}
+
+// 엔딩을 본 뒤 계속 살아간다
 export function continueLife(s) {
-  if (!s.ending || s.ending === 'end_death' || s.ext) return false;
-  const held = (s.result && (s.result.startups || []).reduce((t, x) => t + (x.held || 0), 0)) || 0;
+  if (!canContinue(s)) return false;
   s.ext = { from: s.ending, fromName: ENDINGS[s.ending].name, age: s.age, t: s.t };
   s.ending = null;
   s.recorded = false;
@@ -547,7 +533,6 @@ export function continueLife(s) {
     log(s, 'refactor', `${s.age}세, 은퇴는 아직이다. ${s.startup.name}를 계속 이끈다 (경영실에서 언제든 물러날 수 있다)`);
     return true;
   }
-  if (s.age >= 55) { EL.retire(s, held); return true; }
   // 다시 시작: 하던 일은 정리하고 취업 준비부터
   if (s.mode === 'ceo' && s.startup) { s.lastStartup = s.startup; s.startup = null; }
   if (s.mode === 'employed' || s.mode === 'leave') { s.company = null; s.salary = 0; }
@@ -596,8 +581,7 @@ export function statusList(s) {
   if (s.burnout >= 80) out.push({ name: '번아웃 위험', kind: 'bad', desc: '곧 무너질 수 있다. 휴식이 필요하다' });
   else if (s.burnout >= 50) out.push({ name: '번아웃 조짐', kind: 'bad', desc: '멘탈이 낮은 달이 이어지고 있다' });
   if (s.stats.mental < 25) out.push({ name: '멘탈 위기', kind: 'bad', desc: '멘탈 0이 되면 위험하다' });
-  for (const x of EL.elderStatus(s)) out.push(x);
-  if (s.stats.health < 30) out.push({ name: '건강 위험', kind: 'bad', desc: s.mode === 'retired' ? (s.age >= 60 ? '건강 0이면 위독하다' : '건강 0이면 입원한다') : '건강 0이면 휴직, 두 번째면 엔딩' });
+  if (s.stats.health < 30) out.push({ name: '건강 위험', kind: 'bad', desc: '건강 0이면 휴직, 두 번째면 엔딩' });
   if (s.debt > 0) out.push({ name: '생활비 대출', kind: 'bad', desc: `${won(s.debt)} — 기한 안에 못 갚으면 파산`, left: Math.max(0, s.debtDue - s.t), unit: '주' });
   if (s.studentLoan > 0) out.push({ name: '학자금 상환', kind: 'neutral', desc: `남은 ${won(s.studentLoan)}` });
   if (s.flags.pregnant) out.push({ name: '출산 예정', kind: 'good', desc: '곧 아이가 태어난다', left: Math.max(0, s.flags.pregnant + 9 - s.t) });
@@ -683,14 +667,12 @@ export function choose(s, idx) {
 // 이벤트 데이터에서 쓰는 엔진 API
 function G(s) {
   const last = () => s.log[s.log.length - 1];
-  const elderTreat = (how) => EL.treat(s, how);
   const appendLast = (d) => {
     if (!d) return;
     const L = last();
     if (L) L.delta = L.delta ? `${L.delta}, ${d}` : d;
   };
   return {
-    elderTreat,
     addMod: (k, v, m, o) => addMod(s, k, v, m, o),
     flag: (k, v = true) => { s.flags[k] = v; },
     count: (k, n = 1) => { s.counters[k] = (s.counters[k] || 0) + n; },
@@ -742,7 +724,7 @@ function ctx(s) {
     quitCompany: (reason) => quitCompany(s, reason, 'refactor'),
     companyName: () => companyName(s),
     toJobless: () => toJobless(s),
-    retire: (held = 0) => EL.retire(s, held),
+    finalEnd: (id) => end(s, id, true),
     end: (id) => end(s, id),
   };
 }
@@ -1197,7 +1179,7 @@ export function buildResult(s) {
 export { dateStr, dateOf, rankName, won };
 export const sectorName = (id) => SECTORS.find((x) => x.id === id).name;
 
-export { CO, EL };
+export { CO };
 export { CATEGORIES, SNIPPETS, DEV_BY_ID, STAT_LABEL };
 export { LIFE, allowanceOf, STAGE_PAY, STAGE_PAY_NAME };
 

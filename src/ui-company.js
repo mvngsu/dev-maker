@@ -164,7 +164,7 @@ function fundsCard(S) {
       <div class="kv"><span>나이</span><b>${S.age}세</b></div>
       <div class="kv"><span>정리할 내 지분 (기업가치 × 지분)</span><b>${won(Math.round(CO.estValue(S) * U(S).equity))}</b></div>
       <div class="cm-actions"><button class="btn" data-act="stepdown">🌅 대표에서 물러나기</button></div>
-      <div class="cm-desc">전문 경영인에게 회사를 맡기고 은퇴한다. 지분은 정리해서 개인 자산으로 들어온다. 60세가 넘으면 해마다 건강이 줄고, 건강이 바닥나면 저절로 물러나게 된다.</div>
+      <div class="cm-desc">전문 경영인에게 회사를 맡기고 은퇴한다. 명예 은퇴 엔딩으로 이야기가 끝나고, 지분 가치는 결과 카드에 남는다. 60세가 넘으면 건강이 줄고, 65세부터는 갑자기 쓰러져 물러날 수도 있다.</div>
     </section>` : ''}
     <section class="cm-card">
       <h4>대표 연봉</h4>
@@ -221,7 +221,7 @@ export function bindHQ(root, S, after) {
   root.querySelectorAll('[data-act]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.act;
-      if (a === 'stepdown') { if (confirm('대표에서 물러나 은퇴할까? 되돌릴 수 없다.') && E.stepDown(S)) after('🌅 인생 2막'); return; }
+      if (a === 'stepdown') { if (confirm('대표에서 물러나 은퇴할까? 게임이 끝난다.') && E.stepDown(S)) after(); return; }
       if (a === 'sale') { if (confirm('매각 자문사에 회사 매각을 의뢰할까? 2~4개월 뒤 인수 제안이 온다. (제안을 보고 거절할 수 있다)') && CO.startSale(S)) after('🤝 매각 자문사에 의뢰했다'); return; }
       const ok = a === 'masshire' ? CO.massHire(S) : a === 'headhunt' ? CO.headhunt(S) : a === 'borrow' ? CO.borrow(S) : CO.repay(S);
       if (ok) after();

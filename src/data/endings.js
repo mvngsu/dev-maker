@@ -13,6 +13,7 @@ export const ENDINGS = {
   end_bankrupt: { name: '파산', tag: 'revert', log: '빚을 감당할 수 없었다' },
   end_burnout: { name: '업계 이탈', tag: 'revert', log: '스스로 업계를 떠났다. 다시는 IDE를 열지 않았다' },
   end_health: { name: '건강 악화', tag: 'hotfix', log: '몸이 먼저 멈췄다' },
+  end_ceo_retire: { name: '명예 은퇴', tag: 'release', log: '회사를 다음 사람에게 맡기고 대표 자리에서 내려왔다' },
   end_death: { name: '영면', tag: 'release', log: '마지막 커밋을 남겼다. git push --force는 하지 않았다' },
   end_other: { name: '다른 길', tag: 'chore', log: '개발자가 아닌 다른 길을 찾았다' },
 };

@@ -116,7 +116,7 @@ function showStart() {
         <div class="start-actions" id="sa">
           <button class="btn primary" id="go">시작하기</button>
           ${saved && !saved.ending ? `<button class="btn" id="cont">이어하기 <small>${esc(saved.name)} · ${E.dateStr(saved)} · ${saved.age}세</small></button>` : ''}
-          ${saved && saved.ending && saved.ending !== 'end_death' && !saved.ext ? `<button class="btn" id="cont2">🌅 계속 살아가기 <small>${esc(saved.name)} · ${esc(ENDINGS[saved.ending].name)} 엔딩 뒤 · ${saved.age}세</small></button>` : ''}
+          ${E.canContinue(saved) ? `<button class="btn" id="cont2">🌅 계속 살아가기 <small>${esc(saved.name)} · ${esc(ENDINGS[saved.ending].name)} 엔딩 뒤 · ${saved.age}세</small></button>` : ''}
         </div>
         <div class="start-ach"><button class="btn" id="achstart">🏅 업적 <small>${achSummary().n} / ${achSummary().total}</small></button></div>
         <div class="cloud-row" id="cloudrow"></div>
@@ -133,7 +133,7 @@ function showStart() {
   const c = document.getElementById('cont');
   if (c) c.onclick = () => { S = saved; showGame(); };
   const c2 = document.getElementById('cont2');
-  if (c2) c2.onclick = () => { S = saved; if (!E.continueLife(S)) return; save(); showGame(); SFX.play('levelup'); FX.banner(S.mode === 'retired' ? '인생 2막' : S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good'); };
+  if (c2) c2.onclick = () => { S = saved; if (!E.continueLife(S)) return; save(); showGame(); SFX.play('levelup'); FX.banner(S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good'); };
   renderCloudRow();
   document.getElementById('achstart').onclick = () => openAchievements();
   document.querySelectorAll('[data-h]').forEach((el) => { el.onclick = () => showResult(hist[+el.dataset.h], { fromHistory: true }); });
@@ -314,7 +314,6 @@ function whereText() {
   if (S.mode === 'ceo') return `${esc(S.startup.name)} 대표 · ${stageName(S.startup)}`;
   if (S.mode === 'leave') return `휴직 중 · ${S.leaveMonths}개월 남음${S.company ? ` (${esc(S.company.name)})` : ''}`;
   if (S.mode === 'employed') return `${esc(S.company.name)} · ${E.rankName(S)}`;
-  if (S.mode === 'retired') return `은퇴 생활 · ${S.age - (S.elder.retAge ?? S.age)}년째`;
   return `취업 준비 중 · ${S.joblessMonths}개월째`;
 }
 
@@ -353,8 +352,7 @@ function renderLeft() {
   ${statusSection()}
   <div class="section"><h3>money</h3>
     <div class="kv" data-stat="assets"><span>자산</span><b class="${S.assets < 0 ? 'neg' : ''}">${won(S.assets)}</b></div>
-    ${S.mode === 'student' ? `${E.STAGE_PAY[S.school.stage] ? `<div class="kv"><span>${E.STAGE_PAY_NAME[S.school.stage]}</span><b>월 ${E.STAGE_PAY[S.school.stage]}만원</b></div>${S.school.stage === 'military' && S.flags.milSavings ? `<div class="kv"><span>적금 (전역 시 2배)</span><b>${S.counters.milSaved || 0}만원</b></div>` : ''}` : ''}${E.allowanceOf(S) || !E.STAGE_PAY[S.school.stage] ? `<div class="kv"><span>용돈</span><b>월 ${E.allowanceOf(S)}만원</b></div>` : ''}${S.counters.momBank ? `<div class="kv"><span>엄마 은행</span><b>${S.counters.momBank}만원</b></div>` : ''}` : S.mode === 'retired' ? '' : `<div class="kv"><span>연봉</span><b>${S.mode === 'employed' ? won(S.salary) : S.mode === 'ceo' ? `${won(S.startup.ceoPay * 12)} <small class="faint">(월 ${won(S.startup.ceoPay)})</small>` : '-'}</b></div>`}
-    ${S.mode === 'retired' ? `<div class="kv"><span>국민연금</span><b>월 ${S.elder.pension}만원${S.age < 65 ? ' <small class="faint">(65세부터)</small>' : ''}</b></div><div class="kv"><span>월 의료비</span><b class="${E.EL.medCost(S) ? 'neg' : ''}">${won(E.EL.medCost(S))}</b></div>` : ''}
+    ${S.mode === 'student' ? `${E.STAGE_PAY[S.school.stage] ? `<div class="kv"><span>${E.STAGE_PAY_NAME[S.school.stage]}</span><b>월 ${E.STAGE_PAY[S.school.stage]}만원</b></div>${S.school.stage === 'military' && S.flags.milSavings ? `<div class="kv"><span>적금 (전역 시 2배)</span><b>${S.counters.milSaved || 0}만원</b></div>` : ''}` : ''}${E.allowanceOf(S) || !E.STAGE_PAY[S.school.stage] ? `<div class="kv"><span>용돈</span><b>월 ${E.allowanceOf(S)}만원</b></div>` : ''}${S.counters.momBank ? `<div class="kv"><span>엄마 은행</span><b>${S.counters.momBank}만원</b></div>` : ''}` : `<div class="kv"><span>연봉</span><b>${S.mode === 'employed' ? won(S.salary) : S.mode === 'ceo' ? `${won(S.startup.ceoPay * 12)} <small class="faint">(월 ${won(S.startup.ceoPay)})</small>` : '-'}</b></div>`}
     ${S.mode === 'student' ? '' : `<div class="kv"><span>출발 경로</span><b>${esc(S.originName)}</b></div>`}
     <div class="kv"><span>경력</span><b>${Math.floor(S.careerMonths / 12)}년 ${S.careerMonths % 12}개월</b></div>
     <div class="kv"><span>커밋</span><b>${S.commits.toLocaleString()}</b></div>
@@ -441,7 +439,7 @@ function renderRight() {
   <div class="section"><h3>${ceo ? `개인 생활 (${S.focus.filter((f) => E.PERSONAL_FOCUS.includes(f)).length}/1)` : `이번 분기 집중 (${S.focus.length}/${FOCUS_MAX})`}</h3>
     <div class="focus-list">${shown.map((f) => { const on = S.focus.includes(f.id); const fx = on ? focusFxText(f.id, 3) : ''; return `<button class="chip ${on ? 'on' : ''}" data-f="${f.id}">${esc(f.name)}<small>${esc(f.desc || focusDesc(f))}</small>${fx ? `<span class="chip-fx">지난달 ${fx}</span>` : ''}</button>`; }).join('')}</div>
   </div>
-  ${S.mode === 'retired' ? retiredSection() : ceo ? '' : S.mode === 'student' ? `<div class="section"><h3>진로</h3><div class="dim" style="font-size:12.5px;line-height:1.7">${studentHint()}</div></div>` : `<div class="section"><h3>actions</h3><div class="actions">${applyBtn}${foundBtn}</div></div>`}
+  ${ceo ? '' : S.mode === 'student' ? `<div class="section"><h3>진로</h3><div class="dim" style="font-size:12.5px;line-height:1.7">${studentHint()}</div></div>` : `<div class="section"><h3>actions</h3><div class="actions">${applyBtn}${foundBtn}</div></div>`}
   ${lifeSections()}
   <div class="section"><h3>커리어 지도</h3>
     ${S.mode === 'student' ? '<div class="faint" style="font-size:12px">취업 준비를 시작하면 분기마다 한 칸씩 채워진다.</div>' : `<div class="map">${cells}</div>`}
@@ -465,20 +463,6 @@ function renderRight() {
   if (ap) ap.onclick = () => { if (E.requestApply(S)) { stopLoop(); openPending(); } };
   const fd = document.getElementById('found');
   if (fd) fd.onclick = () => { if (E.requestFound(S)) { stopLoop(); openPending(); } };
-}
-
-// 은퇴 생활 안내
-function retiredSection() {
-  const EL = E.EL;
-  const dz = S.elder.dz || [];
-  const life = 100 + (S.love.status === 'married' ? 60 : 0);
-  const interest = S.assets > 0 ? Math.round(S.assets * 0.0015) : 0;
-  return `<div class="section"><h3>노후</h3>
-    <div class="kv"><span>월 생활비</span><b>${won(life)}</b></div>
-    <div class="kv"><span>월 이자·투자 수익</span><b class="okc">+${won(interest)}</b></div>
-    <div class="kv"><span>앓는 병</span><b>${dz.length ? dz.map((d) => esc(EL.DISEASES[d.id].name)).join(', ') : '없음'}</b></div>
-    <div class="faint" style="font-size:11.5px;margin-top:6px;line-height:1.6">나이가 들수록 건강이 빨리 줄고 병이 생긴다. 60세부터는 언제든 삶이 끝날 수 있다. 산책·운동과 정기 검진이 오래 사는 데 도움이 된다.</div>
-  </div>`;
 }
 
 function lifeSections() {
@@ -1172,11 +1156,11 @@ function finish() {
   if (S.ending !== 'end_death' && !S.ext) { try { localStorage.setItem(SAVE, E.serialize(S)); } catch { /* 저장 공간 부족 */ } } else localStorage.removeItem(SAVE);
   CLOUD.deleteSave();
   const E2 = ENDINGS[S.ending];
-  const canGoOn = S.ending !== 'end_death' && !S.ext;
+  const canGoOn = E.canContinue(S);
   const m = openModal(`${header(`엔딩: ${E2.name}`)}<div class="mb"><div class="mono"><span class="tag ${E2.tag}">${E2.tag}:</span> ${esc(E2.log)}</div>
     <div class="dim" style="margin-top:8px">만 ${S.age}세, ${E.dateStr(S)}. 커리어 로그를 마저 보거나 결과 카드를 확인하세요.</div>
     ${(S.achGot || []).length ? `<div class="end-ach"><h4>🏅 이번 생에 새로 달성한 업적 ${S.achGot.length}개</h4><div>${S.achGot.map((id) => ACH_BY_ID[id]).filter(Boolean).map((a) => `<span class="end-ach-i t${a.tier}" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></div>` : ''}</div>
-    ${canGoOn ? `<div class="go-on"><b>🌅 이야기는 계속될 수 있다</b><span>${S.age >= 55 && S.mode === 'ceo' && S.startup ? `은퇴하지 않고 ${esc(S.startup.name)}를 계속 경영한다. 원할 때 경영실에서 물러날 수 있고, 나이가 들수록 건강이 줄어든다.` : S.age >= 55 ? '은퇴 후의 삶을 이어 간다. 나이가 들수록 병이 생기고, 60세부터는 언제든 삶이 끝날 수 있다.' : '처음부터 다시 일자리를 찾는다. 60세가 되면 은퇴하고, 그 뒤로는 언제든 삶이 끝날 수 있다.'} 지금 결과는 기록에 남는다.</span></div>` : ''}
+    ${canGoOn ? `<div class="go-on"><b>🌅 이야기는 계속될 수 있다</b><span>${S.age >= 55 && S.mode === 'ceo' && S.startup ? `은퇴하지 않고 ${esc(S.startup.name)}를 계속 경영한다. 원할 때 경영실에서 물러날 수 있고, 나이가 들수록 건강이 줄어든다.` : '처음부터 다시 일자리를 찾는다. 60세가 되면 은퇴하며 이야기가 끝난다.'} 지금 결과는 기록에 남는다.</span></div>` : ''}
     <div class="mf row"><button class="btn" id="stay">로그 보기</button><button class="btn" id="card">결과 카드 보기</button>${canGoOn ? '<button class="btn primary" id="goon">🌅 계속 살아가기</button>' : ''}</div>`);
   const goon = m.querySelector('#goon');
   if (goon) goon.onclick = () => {
@@ -1184,7 +1168,7 @@ function finish() {
     closeModal();
     save();
     SFX.play('levelup');
-    FX.banner(S.mode === 'retired' ? '인생 2막' : S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
+    FX.banner(S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
     render();
     schedule();
   };
@@ -1200,7 +1184,7 @@ function finish() {
 function showResult(r, { log = null, shared = false, fromHistory = false } = {}) {
   stopLoop();
   // 방금 끝난 판이면 결과 화면에서도 이어 살 수 있다
-  const canGoOnHere = !shared && !fromHistory && S && S.result === r && S.ending && S.ending !== 'end_death' && !S.ext;
+  const canGoOnHere = !shared && !fromHistory && S && S.result === r && E.canContinue(S);
   closeModal();
   $app.innerHTML = `<div class="result-wrap">
     ${shared ? '<div class="mono dim">누군가의 개발자 인생이 공유됐습니다</div>' : ''}
@@ -1222,7 +1206,7 @@ function showResult(r, { log = null, shared = false, fromHistory = false } = {})
     save();
     showGame();
     SFX.play('levelup');
-    FX.banner(S.mode === 'retired' ? '인생 2막' : S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
+    FX.banner(S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
     schedule();
   };
   const again = document.getElementById('again');

@@ -336,12 +336,12 @@ export function exitAcq(s, ctx) {
   s.record.exitAmount = Math.max(s.record.exitAmount, mine);
   log(s, 'release', `${S.name}를 ${won(price)}에 매각. 내 몫 ${won(mine)}`);
   ctx.end('end_exit');
-  // 엔딩 뒤 이어 사는 중이면 회사를 넘기고 은퇴(55세 이상)하거나 다시 일자리를 찾는다
+  // 엔딩 뒤 이어 사는 중이면 55세 이상은 엑싯으로 끝내고, 그보다 어리면 다시 일자리를 찾는다
   if (!s.ending) {
     S.loan = 0;
     s.lastStartup = S;
     s.startup = null;
-    if (s.age >= 55) ctx.retire(0); else ctx.toJobless();
+    if (s.age >= 55) ctx.finalEnd('end_exit'); else ctx.toJobless();
   }
 }
 

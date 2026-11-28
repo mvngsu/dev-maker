@@ -28,12 +28,7 @@ export const ACHIEVEMENTS = [
   { id: 'iron_body', cat: 'life', tier: 2, icon: '💪', name: '강철 체력', desc: '30세 이후 건강 90 이상', cond: (s) => s.age >= 30 && s.stats.health >= 90 },
   { id: 'zen', cat: 'life', tier: 2, icon: '🧘', name: '평정심', desc: '30세 이후 멘탈 90 이상', cond: (s) => s.age >= 30 && s.stats.mental >= 90 },
   { id: 'go_on', cat: 'life', tier: 1, icon: '🌅', name: '인생 2막', desc: '엔딩 뒤에도 계속 살아간다', cond: (s) => !!s.ext },
-  { id: 'age_80', cat: 'life', tier: 2, icon: '🧓', name: '팔순', desc: '80세가 된다', cond: (s) => s.age >= 80 },
-  { id: 'age_100', cat: 'life', tier: 4, icon: '💯', name: '백세 인생', desc: '100세가 된다', cond: (s) => s.age >= 100 },
-  { id: 'cure_cancer', cat: 'life', tier: 3, icon: '🎗️', name: '투병 승리', desc: '암을 이겨 낸다', cond: (s) => !!(s.elder && (s.elder.cured || []).includes('cancer')) },
-  { id: 'old_couple', cat: 'love', tier: 3, icon: '👴👵', name: '해로', desc: '80세까지 배우자와 함께한다', cond: (s) => s.age >= 80 && s.love && s.love.status === 'married' },
-  { id: 'grandparent', cat: 'love', tier: 2, icon: '👶', name: '할머니·할아버지', desc: '손주가 태어난다', cond: (s) => !!(s.seen && s.seen.el_grandkid) },
-  { id: 'end_good', cat: 'life', tier: 2, icon: '🌅', name: '해피 엔딩', desc: '정년 퇴직·조기 은퇴·CTO·상장·엑싯 중 하나로 끝낸다', cond: (s) => ['end_retire', 'end_fire', 'end_cto', 'end_ipo', 'end_exit', 'end_master', 'end_global'].includes(s.ending) },
+  { id: 'end_good', cat: 'life', tier: 2, icon: '🌅', name: '해피 엔딩', desc: '정년 퇴직·조기 은퇴·CTO·상장·엑싯 중 하나로 끝낸다', cond: (s) => ['end_retire', 'end_fire', 'end_cto', 'end_ipo', 'end_exit', 'end_master', 'end_global', 'end_ceo_retire'].includes(s.ending) },
 
   // ───── 학창 시절 ─────
   { id: 'science_hs', cat: 'school', tier: 2, icon: '🔬', name: '과학고 입학', desc: '과학고에 합격한다', cond: (s) => s.school && s.school.hs === 'science' },
