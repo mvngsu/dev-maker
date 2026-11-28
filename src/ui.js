@@ -133,7 +133,7 @@ function showStart() {
   const c = document.getElementById('cont');
   if (c) c.onclick = () => { S = saved; showGame(); };
   const c2 = document.getElementById('cont2');
-  if (c2) c2.onclick = () => { S = saved; if (!E.continueLife(S)) return; save(); showGame(); SFX.play('levelup'); FX.banner(S.mode === 'retired' ? '인생 2막' : '다시 시작', 'TO BE CONTINUED', 'good'); };
+  if (c2) c2.onclick = () => { S = saved; if (!E.continueLife(S)) return; save(); showGame(); SFX.play('levelup'); FX.banner(S.mode === 'retired' ? '인생 2막' : S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good'); };
   renderCloudRow();
   document.getElementById('achstart').onclick = () => openAchievements();
   document.querySelectorAll('[data-h]').forEach((el) => { el.onclick = () => showResult(hist[+el.dataset.h], { fromHistory: true }); });
@@ -376,7 +376,7 @@ function renderLeft() {
       <div class="kv"><span>사용자</span><b>${U.users.toLocaleString()}명</b></div>
       <div class="kv"><span>팀원</span><b>${U.team}명</b></div>
       <div class="kv"><span>내 지분</span><b>${(U.equity * 100).toFixed(1)}%</b></div>
-      <div class="kv"><span>기업가치</span><b>${U.valuation ? won(U.valuation) : '-'}</b></div>
+      <div class="kv"><span>기업가치 (추정)</span><b>${U.stage >= 1 ? won(E.CO.estValue(S)) : '-'}</b></div>
       <button class="btn primary hq-open" data-hq="dash" style="width:100%;margin-top:8px">🏢 회사 경영실 열기</button>
     </div>`;
   }
@@ -1091,6 +1091,7 @@ function openHQ(tab = hqTab, first = false) {
     };
     bindHQ(m, S, (note = '', fx = '') => {
       save();
+      if (S.mode !== 'ceo' || !S.startup) { closeTop(); render(); if (note) toast(note); return; }
       draw.y = body ? body.scrollTop : 0;
       draw();
       if (note) toast(note);
@@ -1175,7 +1176,7 @@ function finish() {
   const m = openModal(`${header(`엔딩: ${E2.name}`)}<div class="mb"><div class="mono"><span class="tag ${E2.tag}">${E2.tag}:</span> ${esc(E2.log)}</div>
     <div class="dim" style="margin-top:8px">만 ${S.age}세, ${E.dateStr(S)}. 커리어 로그를 마저 보거나 결과 카드를 확인하세요.</div>
     ${(S.achGot || []).length ? `<div class="end-ach"><h4>🏅 이번 생에 새로 달성한 업적 ${S.achGot.length}개</h4><div>${S.achGot.map((id) => ACH_BY_ID[id]).filter(Boolean).map((a) => `<span class="end-ach-i t${a.tier}" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></div>` : ''}</div>
-    ${canGoOn ? `<div class="go-on"><b>🌅 이야기는 계속될 수 있다</b><span>${S.age >= 55 ? '은퇴 후의 삶을 이어 간다. 나이가 들수록 병이 생기고, 60세부터는 언제든 삶이 끝날 수 있다.' : '처음부터 다시 일자리를 찾는다. 60세가 되면 은퇴하고, 그 뒤로는 언제든 삶이 끝날 수 있다.'} 지금 결과는 기록에 남는다.</span></div>` : ''}
+    ${canGoOn ? `<div class="go-on"><b>🌅 이야기는 계속될 수 있다</b><span>${S.age >= 55 && S.mode === 'ceo' && S.startup ? `은퇴하지 않고 ${esc(S.startup.name)}를 계속 경영한다. 원할 때 경영실에서 물러날 수 있고, 나이가 들수록 건강이 줄어든다.` : S.age >= 55 ? '은퇴 후의 삶을 이어 간다. 나이가 들수록 병이 생기고, 60세부터는 언제든 삶이 끝날 수 있다.' : '처음부터 다시 일자리를 찾는다. 60세가 되면 은퇴하고, 그 뒤로는 언제든 삶이 끝날 수 있다.'} 지금 결과는 기록에 남는다.</span></div>` : ''}
     <div class="mf row"><button class="btn" id="stay">로그 보기</button><button class="btn" id="card">결과 카드 보기</button>${canGoOn ? '<button class="btn primary" id="goon">🌅 계속 살아가기</button>' : ''}</div>`);
   const goon = m.querySelector('#goon');
   if (goon) goon.onclick = () => {
@@ -1183,7 +1184,7 @@ function finish() {
     closeModal();
     save();
     SFX.play('levelup');
-    FX.banner(S.mode === 'retired' ? '인생 2막' : '다시 시작', 'TO BE CONTINUED', 'good');
+    FX.banner(S.mode === 'retired' ? '인생 2막' : S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
     render();
     schedule();
   };
@@ -1221,7 +1222,7 @@ function showResult(r, { log = null, shared = false, fromHistory = false } = {})
     save();
     showGame();
     SFX.play('levelup');
-    FX.banner(S.mode === 'retired' ? '인생 2막' : '다시 시작', 'TO BE CONTINUED', 'good');
+    FX.banner(S.mode === 'retired' ? '인생 2막' : S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
     schedule();
   };
   const again = document.getElementById('again');

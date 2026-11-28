@@ -187,7 +187,9 @@ export function startupMonth(s, ctx) {
 
   // 기록
   const rec = s.record.startups[s.record.startups.length - 1];
-  const val = Math.max(S.valuation, estValue(s));
+  const est = estValue(s);
+  const val = Math.max(S.valuation, Math.min(est, S.prevEst ?? est));
+  S.prevEst = est;
   if (rec) rec.maxValuation = Math.max(rec.maxValuation, val);
   s.record.maxValuation = Math.max(s.record.maxValuation, val);
   s.record.maxPivots = Math.max(s.record.maxPivots, S.pivots);
@@ -334,6 +336,13 @@ export function exitAcq(s, ctx) {
   s.record.exitAmount = Math.max(s.record.exitAmount, mine);
   log(s, 'release', `${S.name}를 ${won(price)}에 매각. 내 몫 ${won(mine)}`);
   ctx.end('end_exit');
+  // 엔딩 뒤 이어 사는 중이면 회사를 넘기고 은퇴(55세 이상)하거나 다시 일자리를 찾는다
+  if (!s.ending) {
+    S.loan = 0;
+    s.lastStartup = S;
+    s.startup = null;
+    if (s.age >= 55) ctx.retire(0); else ctx.toJobless();
+  }
 }
 
 export function ipo(s, ctx) {
@@ -350,6 +359,7 @@ export function ipo(s, ctx) {
     s.record.maxValuation = Math.max(s.record.maxValuation, val);
     s.record.exitAmount = Math.max(s.record.exitAmount, mine);
     log(s, 'release', `상장 승인! 시가총액 ${won(val)}, 내 지분 가치 ${won(mine)}`);
+    S.listed = true;
     ctx.end('end_ipo');
   } else {
     S.ipoAskT = s.t + 12;
@@ -360,7 +370,7 @@ export function ipo(s, ctx) {
 // 상장 주관사 미팅을 다시 열 수 있는가 (상장 준비 중이 아니고, 2년에 한 번. 심사 탈락 뒤에는 3년)
 export function canAskIpo(s) {
   const S = s.startup;
-  return !!S && S.stage >= 5 && S.rounds >= 4 && revenueOf(s) >= 120000 && !s.mods.some((m) => m.tag === 'ipoPrep' && m.until > s.t) &&
+  return !!S && !S.listed && S.stage >= 5 && S.rounds >= 4 && revenueOf(s) >= 120000 && !s.mods.some((m) => m.tag === 'ipoPrep' && m.until > s.t) &&
     s.t - (S.ipoAskT ?? -99) >= 24 && !s.queue.some((q) => q.id === 'st_19' || q.id === 'st_ipo');
 }
 

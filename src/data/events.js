@@ -17,6 +17,7 @@
 
 import { hasStatus } from '../core.js';
 import { pitchChance, canAskIpo } from '../startup.js';
+import { estValue, saleShare, declineSale, SALE_RANGE } from '../company.js';
 import { statCheck as sc, chance, pick, rand, randInt, has, employed, jobless, ceo, working, isType, yearsAt } from '../rules.js';
 
 const st = (s) => s.stats;
@@ -1051,6 +1052,17 @@ export const EVENTS = [
     choices: [
       { label: '매각한다', effects: { log: '', run: (s, g) => g.exit('acq') } },
       { label: '더 키운다', effects: { log: '인수 제안을 거절했다' } },
+    ],
+  },
+  {
+    // 회사 탭의 '매각 추진'으로만 온다
+    id: 'st_sale', title: '인수 희망자 등장', type: 'choice', tag: 'release', weight: 0,
+    cond: (s) => ceo(s) && su(s).saleT != null,
+    pre: (s) => { su(s).saleOffer = Math.round(estValue(s) * rand(SALE_RANGE[0], SALE_RANGE[1])); },
+    text: (s) => `매각 자문사가 인수 희망자를 찾아왔다. 제시 금액 ${s.fmt(su(s).saleOffer)}.${su(s).debt > 0 ? ` 회사 부채 ${s.fmt(su(s).debt)}부터 갚고,` : ""} 내 지분 ${(su(s).equity * 100).toFixed(1)}%만큼 받으면 내 몫은 ${s.fmt(saleShare(s, su(s).saleOffer))}.`,
+    choices: [
+      { label: '매각한다', effects: { log: '', run: (s, g) => { s.tmp.acqPrice = su(s).saleOffer; g.exit('acq'); } } },
+      { label: '이 가격엔 못 판다', effects: { log: '매각을 접었다. 소문을 들은 팀이 술렁인다 (1년 뒤 다시 추진 가능)', run: (s) => declineSale(s) } },
     ],
   },
   {

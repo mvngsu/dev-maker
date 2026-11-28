@@ -189,10 +189,8 @@ export function tick(s) {
     return;
   }
 
-  if (s.ext && s.mode !== 'retired' && s.mode !== 'student' && s.age >= 60) {
-    const held = s.mode === 'ceo' && s.startup ? Math.round(CO.estValue(s) * (s.startup.equity ?? 1)) : 0;
-    EL.retire(s, held);
-  }
+  // 엔딩 뒤 이어 살 때 60세가 되면 은퇴한다. 회사를 운영 중인 대표는 직접 물러날 때까지 계속 경영한다
+  if (s.ext && s.mode !== 'retired' && s.mode !== 'student' && s.mode !== 'ceo' && s.age >= 60) EL.retire(s, 0);
   if (s.mode === 'retired') {
     EL.elderMonth(s, (id) => end(s, id));
     if (s.ending) return;
@@ -210,8 +208,13 @@ export function tick(s) {
   }
 
   // 1. 집중 항목에 따른 스탯 변화
-  if (s.mode === 'ceo') SU.startupMonth(s, ctx(s));
-  else personMonth(s);
+  if (s.mode === 'ceo') {
+    SU.startupMonth(s, ctx(s));
+    // 60세가 넘은 대표도 늙는다 (은퇴 생활과 같은 속도)
+    if (s.ext && s.age >= 60 && s.mode === 'ceo') s.stats.health = Math.max(0, s.stats.health - (0.12 + (s.age - 60) * 0.012));
+    // 65세부터는 몸이 갑자기 경영을 허락하지 않을 수 있다 (75세 연 12%, 85세 연 22% 정도)
+    if (s.ext && s.age >= 65 && s.mode === 'ceo' && Math.random() < (s.age - 64) * 0.001) { stepDown(s, '갑자기 쓰러져 병원에 실려 갔다. '); return; }
+  } else personMonth(s);
   commonMonth(s);
 
   // 2. 연봉 정산과 생활비, 집·가족
@@ -468,6 +471,8 @@ function checkEndings(s) {
     s.counters.mentalBreaks = (s.counters.mentalBreaks || 0) + 1;
     if (!s.queue.some((q) => q.id === 'life_break' || q.id === 'life_03')) queue(s, 'life_break');
   }
+  // 엔딩 뒤에도 경영하던 대표가 쓰러지면 경영에서 물러나 은퇴 생활로 간다
+  if (s.stats.health <= 0 && s.ext && s.mode === 'ceo' && s.healthZero >= 1) return stepDown(s, '건강이 더는 버티지 못했다. ');
   if (s.stats.health <= 0) {
     if (s.healthZero >= 1) return end(s, 'end_health');
     s.healthZero = 1;
@@ -515,6 +520,15 @@ export function end(s, id) {
   s.result = buildResult(s);
 }
 
+// 대표가 경영에서 물러나 은퇴한다 (지분은 은퇴 처리에서 정리)
+export function stepDown(s, why = '') {
+  if (s.mode !== 'ceo' || !s.startup) return false;
+  const held = Math.round(CO.estValue(s) * (s.startup.equity ?? 1));
+  log(s, 'chore', `${why}${s.age}세, ${s.startup.name} 대표에서 물러난다`);
+  EL.retire(s, held);
+  return true;
+}
+
 // 엔딩을 본 뒤 계속 살아간다 (은퇴 생활). 죽음 엔딩 뒤에는 불가
 export function continueLife(s) {
   if (!s.ending || s.ending === 'end_death' || s.ext) return false;
@@ -524,6 +538,15 @@ export function continueLife(s) {
   s.recorded = false;
   s.pending = null;
   s.queue = [];
+  // 회사를 운영 중이면 은퇴하지 않고 계속 경영한다 (경영실에서 직접 물러날 수 있다)
+  if (s.age >= 55 && s.mode === 'ceo' && s.startup) {
+    s.healthZero = 0;
+    s.stats.health = Math.max(s.stats.health, 35);
+    s.stats.mental = Math.max(s.stats.mental, 35);
+    sanitizeFocus(s);
+    log(s, 'refactor', `${s.age}세, 은퇴는 아직이다. ${s.startup.name}를 계속 이끈다 (경영실에서 언제든 물러날 수 있다)`);
+    return true;
+  }
   if (s.age >= 55) { EL.retire(s, held); return true; }
   // 다시 시작: 하던 일은 정리하고 취업 준비부터
   if (s.mode === 'ceo' && s.startup) { s.lastStartup = s.startup; s.startup = null; }
@@ -719,6 +742,7 @@ function ctx(s) {
     quitCompany: (reason) => quitCompany(s, reason, 'refactor'),
     companyName: () => companyName(s),
     toJobless: () => toJobless(s),
+    retire: (held = 0) => EL.retire(s, held),
     end: (id) => end(s, id),
   };
 }

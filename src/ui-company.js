@@ -65,6 +65,7 @@ function strategyHTML(S, fxText) {
     ${meter('제품 완성도', U(S).product)}
     <div class="kv"><span>내 지분</span><b>${(U(S).equity * 100).toFixed(1)}%</b></div>
     <div class="kv"><span>기업가치 (추정)</span><b>${won(CO.estValue(S))}</b></div>
+    <div class="kv"><span>최고 기업가치 (기록)</span><b>${won(S.record.maxValuation || 0)}</b></div>
     <div class="kv"><span>런웨이</span><b>${runway(S) === Infinity ? '흑자 ∞' : `${runway(S).toFixed(1)}개월`}</b></div>
   </section></div>`;
 }
@@ -87,10 +88,10 @@ export function capBar(C) {
   const pct = Math.min(100, Math.round((C.users / L.limit) * 100));
   const why = L.why === 'team'
     ? `팀이 감당할 수 있는 한도 (시장 한도는 ${L.market.toLocaleString()}명)`
-    : `이 분야 시장 한도 (팀은 ${L.team.toLocaleString()}명까지 감당)${CO.PROJECTS.some((P) => P.cap && !C.expansions[P.id]) ? ' — 시장 확장 프로젝트로 늘릴 수 있다' : ''}`;
+    : `이 분야 시장 한도 (팀은 ${L.team.toLocaleString()}명까지 감당)${CO.nextExpansion(C) ? ` — 시장 확장 ${C.expandLv + 1}/${CO.EXPAND_MAX}단계 프로젝트로 늘릴 수 있다` : ' — 시장 확장 완료'}`;
   const warn = pct < 80 ? '' : L.why === 'team'
     ? '⚠ 한도에 가까워 성장이 느려진다. 넘으면 사용자가 떠난다. 개발자 1명이 약 5~7만 명을 감당한다 → 인력 탭에서 채용'
-    : (CO.PROJECTS.some((P) => P.cap && !C.expansions[P.id]) ? '⚠ 시장이 포화됐다. 신규 고객층·플랫폼·경쟁사 인수·해외 진출 프로젝트로 한도를 늘리거나, 가격·매출로 승부해야 한다' : '⚠ 시장이 포화됐다. 이제 가격·매출로 승부해야 한다');
+    : (CO.nextExpansion(C) ? `⚠ 시장이 포화됐다. ${CO.nextExpansion(C).name.split(' · ')[1]} 프로젝트로 한도를 ${CO.nextExpansion(C).cap}배 늘리거나, 가격·매출로 승부해야 한다` : '⚠ 시장 확장을 모두 마쳤다. 이제 가격·매출로 승부해야 한다');
   return `<div class="cap-bar ${pct >= 90 ? 'full' : ''}"><div class="cap-lab"><span>사용자 한도 · ${why}</span><b>${C.users.toLocaleString()} / ${L.limit.toLocaleString()}명 (${pct}%)</b></div><div class="cap-track"><i style="width:${pct}%"></i></div>${warn ? `<div class="cap-warn">${warn}</div>` : ''}</div>`;
 }
 
@@ -157,6 +158,14 @@ function fundsCard(S) {
         <button class="btn" data-act="repay" ${C.debt > 0 && C.cash > 0 ? '' : 'disabled'}>↩ 5,000만 상환</button>
       </div>
     </section>
+    ${saleCard(S)}
+    ${S.ext ? `<section class="cm-card">
+      <h4>경영 승계</h4>
+      <div class="kv"><span>나이</span><b>${S.age}세</b></div>
+      <div class="kv"><span>정리할 내 지분 (기업가치 × 지분)</span><b>${won(Math.round(CO.estValue(S) * U(S).equity))}</b></div>
+      <div class="cm-actions"><button class="btn" data-act="stepdown">🌅 대표에서 물러나기</button></div>
+      <div class="cm-desc">전문 경영인에게 회사를 맡기고 은퇴한다. 지분은 정리해서 개인 자산으로 들어온다. 60세가 넘으면 해마다 건강이 줄고, 건강이 바닥나면 저절로 물러나게 된다.</div>
+    </section>` : ''}
     <section class="cm-card">
       <h4>대표 연봉</h4>
       <div class="kv"><span>현재 연봉</span><b>${won(C.ceoPay * 12)} <small class="faint">(월 ${won(C.ceoPay)})</small></b></div>
@@ -173,6 +182,21 @@ function fundsCard(S) {
       <div class="cm-actions">${[0.1, 0.3, 1].map((f) => `<button class="btn" data-div="${f}" ${avail * f >= 100 ? '' : 'disabled'}>💰 ${f === 1 ? '전액' : f * 100 + '%'} 배당 <small>내 몫 세후 ${won(Math.round(avail * f * C.equity * (1 - CO.DIV_TAX)))}</small></button>`).join('')}</div>
       <div class="cm-desc">순이익은 회사 현금으로 쌓인다. 대표 개인 돈이 되려면 월급이나 배당으로 꺼내야 한다. 배당은 지분만큼만 받고(나머지는 투자자 몫) 세금 25%를 뗀다. 회사에는 6개월 치 지출과 부채만큼은 남겨 둔다.</div>
       ${C.divPaid ? `<div class="kv" style="margin-top:8px"><span>누적 배당</span><b>${won(C.divPaid)}</b></div>` : ''}
+    </section>`;
+}
+
+function saleCard(S) {
+  const C = U(S);
+  const val = CO.estValue(S);
+  const st = CO.saleStatus(S);
+  const [lo, hi] = CO.SALE_RANGE.map((k) => CO.saleShare(S, Math.round(val * k)));
+  return `<section class="cm-card">
+      <h4>회사 매각</h4>
+      <div class="kv"><span>지금 기업가치</span><b>${won(val)}</b></div>
+      <div class="kv"><span>예상 제시 가격</span><b>${won(Math.round(val * CO.SALE_RANGE[0]))} ~ ${won(Math.round(val * CO.SALE_RANGE[1]))}</b></div>
+      <div class="kv"><span>내 몫 (부채 상환 후 · 지분 ${(C.equity * 100).toFixed(1)}%)</span><b>${won(lo)} ~ ${won(hi)}</b></div>
+      <div class="cm-actions"><button class="btn" data-act="sale" ${st.can ? '' : 'disabled'}>🤝 매각 추진 <small>${st.can ? `자문 수수료 ${won(CO.SALE_FEE)}` : st.why}</small></button></div>
+      <div class="cm-desc">자문사가 2~4개월 안에 인수 희망자를 찾아온다. 가격을 보고 팔지 말지 정할 수 있다. 팔면 엑싯으로 게임이 끝나고, 거절하면 팀 사기가 조금 떨어지고 1년 동안 다시 추진할 수 없다.</div>
     </section>`;
 }
 
@@ -197,6 +221,8 @@ export function bindHQ(root, S, after) {
   root.querySelectorAll('[data-act]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.act;
+      if (a === 'stepdown') { if (confirm('대표에서 물러나 은퇴할까? 되돌릴 수 없다.') && E.stepDown(S)) after('🌅 인생 2막'); return; }
+      if (a === 'sale') { if (confirm('매각 자문사에 회사 매각을 의뢰할까? 2~4개월 뒤 인수 제안이 온다. (제안을 보고 거절할 수 있다)') && CO.startSale(S)) after('🤝 매각 자문사에 의뢰했다'); return; }
       const ok = a === 'masshire' ? CO.massHire(S) : a === 'headhunt' ? CO.headhunt(S) : a === 'borrow' ? CO.borrow(S) : CO.repay(S);
       if (ok) after();
     };

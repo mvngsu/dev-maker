@@ -50,12 +50,16 @@ export const PROJECTS = [
   { id: 'enterprise', name: '기업 고객 영업', months: 4, cost: 300, skill: 'comm', minStage: 1, desc: '계약 매출 월 +800만 (영구)' },
   { id: 'paywall', name: '유료 플랜 개편', months: 2, cost: 150, skill: 'design', minStage: 2, desc: '객단가 +20% (영구)' },
   { id: 'aifeat', name: 'AI 기능 도입', months: 3, cost: 500, skill: 'coding', minStage: 1, desc: '완성도 +8, 기업가치 +20%' },
-  { id: 'segment', name: '신규 고객층 공략', months: 3, cost: 400, skill: 'comm', minStage: 2, cap: 1.5, desc: '시장 규모 1.5배 (성공 시 1회)' },
-  { id: 'platform', name: '플랫폼·API 공개', months: 4, cost: 600, skill: 'coding', minStage: 3, cap: 1.5, desc: '시장 규모 1.5배, 완성도 +4 (성공 시 1회)' },
-  { id: 'acquire', name: '경쟁사 인수', months: 3, cost: 1000, skill: 'comm', minStage: 3, cap: 1.3, desc: '시장 규모 1.3배, 사용자 +20% (성공 시 1회)' },
-  { id: 'global', name: '해외 진출', months: 6, cost: 1200, skill: 'comm', minStage: 4, cap: 2, desc: '시장 규모 2배, 사용자 +30% (성공 시 1회)' },
+  // 시장 확장 5단계 (expand: 순서). 한 단계를 성공해야 다음 단계 프로젝트가 생긴다
+  { id: 'segment', expand: 0, name: '시장 확장 1단계 · 신규 고객층 공략', months: 3, cost: 300, skill: 'comm', minStage: 1, cap: 1.3, desc: '시장 규모 1.3배' },
+  { id: 'platform', expand: 1, name: '시장 확장 2단계 · 플랫폼·API 공개', months: 4, cost: 600, skill: 'coding', minStage: 2, cap: 1.5, desc: '시장 규모 1.5배, 완성도 +4' },
+  { id: 'acquire', expand: 2, name: '시장 확장 3단계 · 경쟁사 인수', months: 3, cost: 1000, skill: 'comm', minStage: 3, cap: 1.5, desc: '시장 규모 1.5배, 사용자 +20%' },
+  { id: 'adjacent', expand: 3, name: '시장 확장 4단계 · 인접 업종 진출', months: 5, cost: 1000, skill: 'design', minStage: 3, cap: 1.7, desc: '시장 규모 1.7배' },
+  { id: 'global', expand: 4, name: '시장 확장 5단계 · 해외 진출', months: 6, cost: 1500, skill: 'comm', minStage: 4, cap: 2, desc: '시장 규모 2배, 사용자 +30%' },
   { id: 'workshop', name: '팀 워크숍', months: 1, cost: 300, skill: null, minTeam: 1, desc: '사기 +15' },
 ];
+
+export const EXPAND_MAX = PROJECTS.filter((P) => P.cap).length;
 
 export const HIRE_COST = 100; // 채용 비용(일회성)
 export const SEVERANCE = 1500; // 해고 위로금

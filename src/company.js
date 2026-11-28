@@ -1,10 +1,12 @@
 // 창업 회사 경영: 유저가 직접 고르는 정책·가격·프로젝트·조직·자금, 매달 재무 기록
-import { POLICY, PRICE, PROJECTS, HIRE_COST, SEVERANCE, LOAN_UNIT } from './data/company.js';
-import { log, applyEffects, revenueOf, costsOf, burnOf, ensureCompany, genPerson, syncStaff, ROLES } from './core.js';
+import { POLICY, PRICE, PROJECTS, HIRE_COST, SEVERANCE, LOAN_UNIT, EXPAND_MAX } from './data/company.js';
+import { log, applyEffects, revenueOf, costsOf, burnOf, ensureCompany, genPerson, syncStaff, ROLES, schedule } from './core.js';
 import { won, clamp, clampP, rand } from './rules.js';
 import { SECTORS, REV_VALUE_K } from './data/config.js';
 
-export { POLICY, PRICE, PROJECTS, ensureCompany, ROLES };
+export { POLICY, PRICE, PROJECTS, EXPAND_MAX, ensureCompany, ROLES };
+// 다음에 할 수 있는 시장 확장 단계 (다 끝났으면 null)
+export const nextExpansion = (S) => PROJECTS.find((P) => P.cap && P.expand === S.expandLv) || null;
 
 const sectorOf = (S) => SECTORS.find((x) => x.id === S.sector);
 
@@ -30,13 +32,13 @@ export function projectList(s) {
   const S = s.startup;
   const running = new Set(S.projects.map((p) => p.id));
   const full = S.projects.length >= projectSlots(S);
-  return PROJECTS.map((P) => {
+  // 시장 확장은 지금 단계 하나만 보인다
+  return PROJECTS.filter((P) => !P.cap || P.expand === S.expandLv).map((P) => {
     let why = '';
     if (running.has(P.id)) why = '진행 중';
     else if (P.minStage && S.stage < P.minStage) why = `${['아이디어', 'MVP', 'PMF 탐색', '시드', '시리즈 A'][P.minStage]} 단계부터`;
     else if (P.minTeam && S.team < P.minTeam) why = `팀원 ${P.minTeam}명 이상`;
     else if (P.id === 'enterprise' && S.contractCount >= 5) why = '더 이상 영업할 곳이 없다';
-    else if (P.cap && S.expansions[P.id]) why = '이미 확장함';
     else if (full) why = '진행 슬롯이 꽉 찼다';
     return { ...P, can: !why, why, chance: projectChance(s, P) };
   });
@@ -88,8 +90,9 @@ function finishProject(s, p) {
   if (p.id === 'enterprise') { if (ok) { S.contractRev += 800; S.contractCount = (S.contractCount || 0) + 1; } msg = ok ? '기업 고객과 연간 계약 체결 (월 +800만)' : '영업은 했지만 계약은 다음으로'; }
   if (p.id === 'paywall') { S.arpuMult *= 1 + 0.2 * k; msg = '유료 플랜 개편'; }
   if (p.id === 'aifeat') { S.product = clamp(S.product + 8 * k, 0, 100); S.aiBoost += 0.2 * k; msg = 'AI 기능 탑재'; }
-  // 시장 확장: 성공하면 한 번만 시장 한도가 곱으로 늘어난다 (실패하면 다시 도전할 수 있다)
-  if (P.cap && ok) { S.expansions[p.id] = true; S.capMult *= P.cap; }
+  // 시장 확장: 성공하면 시장 한도가 곱으로 늘고 다음 단계가 열린다 (실패하면 같은 단계에 다시 도전)
+  if (P.cap && ok) { S.expandLv += 1; S.capMult *= P.cap; }
+  if (p.id === 'adjacent') msg = ok ? '옆 업종 고객까지 품었다' : '인접 업종에서는 아직 낯선 이름이다';
   if (p.id === 'segment') msg = ok ? '새로운 고객층이 생겼다' : '새 고객층의 반응이 미지근했다';
   if (p.id === 'platform') { if (ok) S.product = clamp(S.product + 4, 0, 100); msg = ok ? '외부 개발자들이 우리 위에 서비스를 만들기 시작했다' : 'API를 열었지만 쓰는 곳이 별로 없다'; }
   if (p.id === 'acquire') { if (ok) S.users = Math.round(S.users * 1.2); msg = ok ? '경쟁사를 인수해 고객을 흡수했다' : '인수 협상이 결렬됐다'; }
@@ -273,6 +276,37 @@ export function estValue(s) {
   const S = s.startup;
   const rev = revenueOf(s);
   return Math.round(Math.max(S.valuation, rev * 12 * sectorOf(S).valueMult * REV_VALUE_K * (1 + S.aiBoost)));
+}
+
+// 회사 매각: 자문사에 맡기면 2~4개월 뒤 인수 희망자가 가격을 제시한다 (st_sale)
+export const SALE_FEE = 300;
+export const SALE_RANGE = [0.7, 1.1]; // 기업가치 대비 제시 가격
+export function saleStatus(s) {
+  const S = s.startup;
+  let why = '';
+  if (S.saleT != null) why = '인수자를 찾는 중';
+  else if (S.stage < 2) why = 'PMF 탐색 단계부터';
+  else if (S.saleCoolT && s.t < S.saleCoolT) why = `${S.saleCoolT - s.t}개월 뒤 다시 추진할 수 있다`;
+  else if (S.cash < SALE_FEE) why = '자문 수수료가 부족하다';
+  return { can: !why, why };
+}
+// 이 가격에 팔면 내 손에 남는 돈 (부채를 먼저 갚고 지분만큼)
+export const saleShare = (s, price) => Math.round(Math.max(0, price - s.startup.debt) * s.startup.equity);
+export function startSale(s) {
+  const S = s.startup;
+  if (!saleStatus(s).can) return false;
+  S.cash -= SALE_FEE;
+  S.saleT = s.t;
+  schedule(s, 'st_sale', 2 + Math.floor(Math.random() * 3));
+  log(s, 'chore', `매각 자문사에 회사 매각을 의뢰했다 (수수료 ${won(SALE_FEE)})`);
+  return true;
+}
+export function declineSale(s) {
+  const S = s.startup;
+  S.saleT = null;
+  S.saleOffer = 0;
+  S.saleCoolT = s.t + 12;
+  S.morale = clamp(S.morale - 5, 0, 100);
 }
 
 // 매달 경영 처리 (startupMonth에서 호출)
