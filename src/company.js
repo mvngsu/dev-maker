@@ -36,7 +36,7 @@ export function projectList(s) {
     else if (P.minStage && S.stage < P.minStage) why = `${['아이디어', 'MVP', 'PMF 탐색', '시드', '시리즈 A'][P.minStage]} 단계부터`;
     else if (P.minTeam && S.team < P.minTeam) why = `팀원 ${P.minTeam}명 이상`;
     else if (P.id === 'enterprise' && S.contractCount >= 5) why = '더 이상 영업할 곳이 없다';
-    else if (P.id === 'global' && S.capMult > 1) why = '이미 진출함';
+    else if (P.cap && S.expansions[P.id]) why = '이미 확장함';
     else if (full) why = '진행 슬롯이 꽉 찼다';
     return { ...P, can: !why, why, chance: projectChance(s, P) };
   });
@@ -88,7 +88,12 @@ function finishProject(s, p) {
   if (p.id === 'enterprise') { if (ok) { S.contractRev += 800; S.contractCount = (S.contractCount || 0) + 1; } msg = ok ? '기업 고객과 연간 계약 체결 (월 +800만)' : '영업은 했지만 계약은 다음으로'; }
   if (p.id === 'paywall') { S.arpuMult *= 1 + 0.2 * k; msg = '유료 플랜 개편'; }
   if (p.id === 'aifeat') { S.product = clamp(S.product + 8 * k, 0, 100); S.aiBoost += 0.2 * k; msg = 'AI 기능 탑재'; }
-  if (p.id === 'global') { if (ok) { S.capMult = 2; S.users = Math.round(S.users * 1.3); } msg = ok ? '해외 시장 진출 성공' : '해외 진출이 기대에 못 미쳤다'; }
+  // 시장 확장: 성공하면 한 번만 시장 한도가 곱으로 늘어난다 (실패하면 다시 도전할 수 있다)
+  if (P.cap && ok) { S.expansions[p.id] = true; S.capMult *= P.cap; }
+  if (p.id === 'segment') msg = ok ? '새로운 고객층이 생겼다' : '새 고객층의 반응이 미지근했다';
+  if (p.id === 'platform') { if (ok) S.product = clamp(S.product + 4, 0, 100); msg = ok ? '외부 개발자들이 우리 위에 서비스를 만들기 시작했다' : 'API를 열었지만 쓰는 곳이 별로 없다'; }
+  if (p.id === 'acquire') { if (ok) S.users = Math.round(S.users * 1.2); msg = ok ? '경쟁사를 인수해 고객을 흡수했다' : '인수 협상이 결렬됐다'; }
+  if (p.id === 'global') { if (ok) S.users = Math.round(S.users * 1.3); msg = ok ? '해외 시장 진출 성공' : '해외 진출이 기대에 못 미쳤다'; }
   if (p.id === 'workshop') { S.morale = clamp(S.morale + 15, 0, 100); msg = '팀 워크숍으로 분위기가 살아났다'; }
   log(s, ok ? 'release' : 'revert', `프로젝트 ${ok ? '성공' : '부진'}: ${p.name} — ${msg}`);
 }

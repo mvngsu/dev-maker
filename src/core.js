@@ -277,6 +277,7 @@ export function ensureCompany(S) {
   S.contractCount ??= 0;
   S.arpuMult ??= 1;
   S.capMult ??= 1;
+  S.expansions ??= S.capMult > 1 ? { global: true } : {}; // 예전 저장: 해외 진출만 있던 시절
   S.aiBoost ??= 0;
   S.goodHires ??= 0;
   S.hist ??= [];

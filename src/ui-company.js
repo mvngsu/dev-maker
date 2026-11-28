@@ -87,10 +87,10 @@ export function capBar(C) {
   const pct = Math.min(100, Math.round((C.users / L.limit) * 100));
   const why = L.why === 'team'
     ? `팀이 감당할 수 있는 한도 (시장 한도는 ${L.market.toLocaleString()}명)`
-    : `이 분야 시장 한도 (팀은 ${L.team.toLocaleString()}명까지 감당)${C.capMult > 1 ? '' : ' — 해외 진출 프로젝트로 2배'}`;
+    : `이 분야 시장 한도 (팀은 ${L.team.toLocaleString()}명까지 감당)${CO.PROJECTS.some((P) => P.cap && !C.expansions[P.id]) ? ' — 시장 확장 프로젝트로 늘릴 수 있다' : ''}`;
   const warn = pct < 80 ? '' : L.why === 'team'
     ? '⚠ 한도에 가까워 성장이 느려진다. 넘으면 사용자가 떠난다. 개발자 1명이 약 5~7만 명을 감당한다 → 인력 탭에서 채용'
-    : '⚠ 시장이 포화됐다. 해외 진출 프로젝트로 한도를 2배로 늘리거나, 가격·매출로 승부해야 한다';
+    : (CO.PROJECTS.some((P) => P.cap && !C.expansions[P.id]) ? '⚠ 시장이 포화됐다. 신규 고객층·플랫폼·경쟁사 인수·해외 진출 프로젝트로 한도를 늘리거나, 가격·매출로 승부해야 한다' : '⚠ 시장이 포화됐다. 이제 가격·매출로 승부해야 한다');
   return `<div class="cap-bar ${pct >= 90 ? 'full' : ''}"><div class="cap-lab"><span>사용자 한도 · ${why}</span><b>${C.users.toLocaleString()} / ${L.limit.toLocaleString()}명 (${pct}%)</b></div><div class="cap-track"><i style="width:${pct}%"></i></div>${warn ? `<div class="cap-warn">${warn}</div>` : ''}</div>`;
 }
 
