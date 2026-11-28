@@ -1,0 +1,7 @@
+tools
+supabase
+*.md
+node_modules
+.vercel
+.env*
+.gitignore
