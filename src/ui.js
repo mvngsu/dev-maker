@@ -437,7 +437,7 @@ function renderRight() {
     <div class="actions"><button class="btn primary pulse" data-hq="strategy">🏢 회사 경영실<small>방침 · 인력 채용 · 정책 · 매출/순이익 그래프</small></button></div></div>` : '';
   right.innerHTML = `${hqBox}
   <div class="section"><h3>${ceo ? `개인 생활 (${S.focus.filter((f) => E.PERSONAL_FOCUS.includes(f)).length}/1)` : `이번 분기 집중 (${S.focus.length}/${FOCUS_MAX})`}</h3>
-    <div class="focus-list">${shown.map((f) => { const on = S.focus.includes(f.id); const fx = on ? focusFxText(f.id, 3) : ''; return `<button class="chip ${on ? 'on' : ''}" data-f="${f.id}">${esc(f.name)}<small>${esc(f.desc || focusDesc(f))}</small>${fx ? `<span class="chip-fx">지난달 ${fx}</span>` : ''}</button>`; }).join('')}</div>
+    <div class="focus-list">${shown.map((f) => { const on = S.focus.includes(f.id); const fx = focusPreviewText(f.id); return `<button class="chip ${on ? 'on' : ''}" data-f="${f.id}">${esc(f.name)}<small>${esc(f.desc || focusDesc(f))}</small>${fx ? `<span class="chip-fx">매달 ${fx}</span>` : ''}</button>`; }).join('')}</div>
   </div>
   ${ceo ? '' : S.mode === 'student' ? `<div class="section"><h3>진로</h3><div class="dim" style="font-size:12.5px;line-height:1.7">${studentHint()}</div></div>` : `<div class="section"><h3>actions</h3><div class="actions">${applyBtn}${foundBtn}</div></div>`}
   ${lifeSections()}
@@ -511,7 +511,7 @@ function openHome() {
           <button class="mini primary" data-mv="${o.id}:0" ${o.okCash ? '' : 'disabled'}>${o.kind === 'parents' ? '들어가기' : '현금으로'} <span>(이사 후 ${won(o.cash.cashAfter)})</span></button>
           ${o.loanQ ? `<button class="mini" data-mv="${o.id}:1" ${o.okLoan ? '' : 'disabled'}>대출 ${won(o.loanQ.loan)} 끼고 <span>(이사 후 ${won(o.loanQ.cashAfter)})</span></button>` : ''}
         </div></div>`).join('')}</div>
-      </div><div class="mf row"><button class="btn" id="x">닫기</button></div>`, { wide: true, onClose: close, top: true });
+      </div><div class="mf row"><button class="btn" id="x">닫기</button></div>`, { wide: true, onClose: close, top: true, flow: 'home' });
     m.querySelector('#x').onclick = close;
     m.querySelectorAll('[data-mv]').forEach((b) => {
       b.onclick = () => { const [id, loan] = b.dataset.mv.split(':'); if (LIFE.moveHome(S, id, loan === '1')) { save(); toast('이사했습니다'); close(); } };
@@ -520,9 +520,15 @@ function openHome() {
   draw();
 }
 
-// 집중 항목이 지난달 실제로 바꾼 값 요약
+// 집중 항목이 지난달 실제로 바꾼 값 요약 (고른 칩이 반짝일 때 떠오르는 숫자)
 function focusFxText(fid, n, html = true) {
-  const o = (S.focusFx || {})[fid];
+  return fxSummary((S.focusFx || {})[fid], n, html);
+}
+// 이 항목을 고르면 매달 바뀌는 값 (칩에 미리 보여 준다)
+function focusPreviewText(fid) {
+  return fxSummary(E.focusPreview(S, fid), 3, true);
+}
+function fxSummary(o, n, html = true) {
   if (!o) return '';
   // 오른 것 먼저, 그다음 가장 크게 깎인 것 하나
   const all = Object.entries(o).filter(([, v]) => Math.abs(v) >= 0.05);
@@ -601,7 +607,8 @@ function setSpeed(v) {
   schedule();
 }
 function afterResolve() {
-  closeModal();
+  // 다음 선택지가 이어지면 창을 닫지 않고 내용만 바꾼다 (닫았다 열면 배경이 번쩍인다)
+  if (!S.pending || S.ending) closeModal();
   save();
   render();
   if (S.ending) return finish();
@@ -630,34 +637,62 @@ document.addEventListener('keydown', (e) => {
 
 // ───────────────────── 모달 ─────────────────────
 // hideable: 선택지를 잠깐 내려 두고 화면(로그·스탯)을 볼 수 있다. 내려 둔 동안 게임은 멈춰 있다.
-function openModal(html, { wide = false, onClose = null, hideable = !onClose, top = false, cls = '' } = {}) {
+// flow: 여러 단계로 이어지는 창(입사 지원·창업·집 구하기 등)의 이름. 같은 flow로 다시 열면 창은 그대로 두고 내용만 바꾼다.
+// 이미 창이 떠 있으면 어두운 배경은 그대로 두고 창만 바꾼다 — 배경을 새로 만들면 페이드인이 다시 돌아 화면이 깜빡인다.
+function mountModal(root, html, klass, flow) {
+  let overlay = root.querySelector(':scope > .overlay');
+  if (!overlay) {
+    root.innerHTML = `<div class="overlay"><div class="${klass}" data-flow="${flow}">${html}</div></div>`;
+    overlay = root.querySelector('.overlay');
+    return { overlay, m: overlay.firstElementChild };
+  }
+  root.querySelector(':scope > .reopen')?.remove();
+  overlay.hidden = false;
+  overlay.onclick = null;
+  let m = overlay.querySelector(':scope > .modal');
+  if (m && flow && m.dataset.flow === flow) {
+    // 내용만 바꾸고 스크롤 위치는 그대로 둔다
+    const y = m.scrollTop;
+    const yb = m.querySelector('.mb')?.scrollTop || 0;
+    m.className = klass;
+    m.innerHTML = html;
+    m.scrollTop = y;
+    const mb = m.querySelector('.mb');
+    if (mb) mb.scrollTop = yb;
+  } else {
+    const n = document.createElement('div');
+    n.className = klass;
+    n.dataset.flow = flow;
+    n.innerHTML = html;
+    if (m) m.replaceWith(n); else overlay.appendChild(n);
+    m = n;
+  }
+  return { overlay, m };
+}
+function openModal(html, { wide = false, onClose = null, hideable = !onClose, top = false, cls = '', flow = '' } = {}) {
   stopLoop();
+  const klass = `modal ${wide ? 'wide' : ''} ${cls}`;
   if (top) {
     topOpen = true;
-    $top.innerHTML = `<div class="overlay"><div class="modal ${wide ? 'wide' : ''} ${cls}">${html}</div></div>`;
-    const ov = $top.querySelector('.overlay');
-    if (onClose) ov.addEventListener('click', (e) => { if (e.target === ov) onClose(); });
-    return $top.querySelector('.modal');
+    const { overlay, m } = mountModal($top, html, klass, flow);
+    if (onClose) overlay.onclick = (e) => { if (e.target === overlay) onClose(); };
+    return m;
   }
   modalOpen = true;
-  $modal.innerHTML = `<div class="overlay"><div class="modal ${wide ? 'wide' : ''}">${html}</div></div>`;
-  const overlay = $modal.querySelector('.overlay');
-  const m = $modal.querySelector('.modal');
-  if (onClose) {
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) onClose(); });
-  }
+  const { overlay, m } = mountModal($modal, html, klass, flow);
+  let hide = null;
   if (hideable) {
     const mh = m.querySelector('.mh');
     const title = mh ? mh.querySelector('.t').textContent : '선택';
     if (mh) mh.insertAdjacentHTML('beforeend', '<button class="hide-btn" title="선택지를 잠깐 닫고 화면 보기 (Esc)">잠깐 닫기 ▾</button>');
     $modal.insertAdjacentHTML('beforeend', `<button class="reopen" hidden>⏸ 선택 대기 중: ${esc(title)} <b>다시 열기 ▴</b></button>`);
     const reopen = $modal.querySelector('.reopen');
-    const hide = () => { overlay.hidden = true; reopen.hidden = false; };
+    hide = () => { overlay.hidden = true; reopen.hidden = false; };
     const show = () => { overlay.hidden = false; reopen.hidden = true; };
     m.querySelector('.hide-btn')?.addEventListener('click', hide);
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) hide(); });
     reopen.addEventListener('click', show);
   }
+  if (onClose || hide) overlay.onclick = (e) => { if (e.target !== overlay) return; if (onClose) onClose(); if (hide) hide(); };
   return m;
 }
 function closeModal() {
@@ -909,7 +944,7 @@ function applyModal(flash = '') {
     const m = openModal(`${header(title)}<div class="mb">
       <div class="dim" style="margin-bottom:10px">회사 종류마다 서류 통과 가능성이 표시된다. 회사 이름은 지원할 때 정해진다.</div>
       <div class="types">${types.map((t) => `<button class="type-card" data-t="${t.id}"><span class="p">${likelyTag(t.chance, '서류')}</span><b>${esc(t.name)}</b><small>첫 연봉 ${t.salary[0].toLocaleString()}~${t.salary[1].toLocaleString()}만 · 기준 실력 ${t.req}</small><small>${esc(t.desc)}</small></button>`).join('')}</div>
-      </div><div class="mf row"><button class="btn" id="x">취소</button></div>`, { wide: true });
+      </div><div class="mf row"><button class="btn" id="x">취소</button></div>`, { wide: true, flow: 'apply' });
     m.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { E.appChooseType(S, b.dataset.t); applyModal(); }; });
     m.querySelector('#x').onclick = () => { E.appAbort(S); afterResolve(); };
     return;
@@ -918,7 +953,7 @@ function applyModal(flash = '') {
   if (a.stage === 'doc') {
     const m = openModal(`${header(title)}<div class="mb">${stepBar(0)}${co}
       <div>서류 통과 가능성 <span class="big">${likelyTag(a.docChance, '')}</span></div></div>
-      <div class="mf row"><button class="btn" id="x">지원 안 함</button><button class="btn primary" id="go">지원서 제출</button></div>`);
+      <div class="mf row"><button class="btn" id="x">지원 안 함</button><button class="btn primary" id="go">지원서 제출</button></div>`, { flow: 'apply' });
     m.querySelector('#go').onclick = () => { const ok = E.appDoc(S); if (ok) FX.flash('good'); else { FX.shake('small'); FX.flash('bad'); } applyModal(ok ? '<div class="okc mono">✔ 서류 합격 메일이 왔다</div>' : ''); };
     m.querySelector('#x').onclick = () => { E.closeApp(S); afterResolve(); };
     return;
@@ -928,7 +963,7 @@ function applyModal(flash = '') {
       <div class="dim">알고리즘 4문제, 제한 시간 120분. 테스트 케이스 10개.</div><div style="margin-top:6px">${hintTag('알고리즘')}${likelyTag(E.codingChance(S, a.type), '통과 가능성')}</div>
       <div class="cases">${Array.from({ length: 10 }, (_, i) => `<div class="case" id="tc${i}">#${i + 1}</div>`).join('')}</div>
       <div id="cres"></div></div>
-      <div class="mf row" id="cf"><button class="btn primary" id="go">코딩테스트 시작</button></div>`);
+      <div class="mf row" id="cf"><button class="btn primary" id="go">코딩테스트 시작</button></div>`, { flow: 'apply' });
     m.querySelector('#go').onclick = async () => {
       m.querySelector('#cf').innerHTML = '<span class="dim mono">채점 중…</span>';
       const res = E.appCoding(S);
@@ -951,7 +986,7 @@ function applyModal(flash = '') {
     const q = E.EV[a.q];
     const m = openModal(`${header(title)}<div class="mb">${stepBar(2)}${co}${flash}
       <div class="dim mono" style="font-size:12px">면접관이 묻는다</div><div style="font-size:15px;margin-top:4px">${esc(q.text)}</div></div>
-      <div class="mf">${q.choices.map((c, i) => { const w = c.why ? c.why(S) : []; return `<button class="choice" data-c="${i}"><span>${NUM[i]} ${esc(c.label)}${w.length ? `<span class="why">↳ ${w.map(esc).join(' · ')}</span>` : ''}</span><span class="pct">${hintTag(c.hint)}</span></button>`; }).join('')}</div>`);
+      <div class="mf">${q.choices.map((c, i) => { const w = c.why ? c.why(S) : []; return `<button class="choice" data-c="${i}"><span>${NUM[i]} ${esc(c.label)}${w.length ? `<span class="why">↳ ${w.map(esc).join(' · ')}</span>` : ''}</span><span class="pct">${hintTag(c.hint)}</span></button>`; }).join('')}</div>`, { flow: 'apply' });
     m.querySelectorAll('[data-c]').forEach((b) => {
       b.onclick = () => {
         const r = E.appInterview(S, +b.dataset.c);
@@ -973,7 +1008,7 @@ function applyModal(flash = '') {
         <button class="btn" id="no">${emp ? '보류 (협상 카드로)' : '거절'}</button>
         ${!a.negotiated ? '<button class="btn" id="ask">더 부른다</button>' : ''}
         <button class="btn primary" id="yes">수락</button>
-      </div>`);
+      </div>`, { flow: 'apply' });
     m.querySelector('#yes').onclick = () => { E.appAccept(S); afterResolve(); };
     m.querySelector('#no').onclick = () => { E.appDecline(S); afterResolve(); };
     const ask = m.querySelector('#ask');
@@ -983,7 +1018,7 @@ function applyModal(flash = '') {
   // fail
   const m = openModal(`${header(title)}<div class="mb">${co}${flash}<div class="badc big" style="font-size:18px">✘ ${esc(a.failMsg || '불합격')}</div>
     <div class="dim" style="margin-top:6px">${pick(['다음 달에 다시 지원할 수 있다.', '"귀하의 역량은 훌륭하나…" 로 시작하는 메일이었다.', '포트폴리오를 조금 더 다듬어 보자.'])}</div></div>
-    <div class="mf row"><button class="btn primary" id="ok">닫기</button></div>`);
+    <div class="mf row"><button class="btn primary" id="ok">닫기</button></div>`, { flow: 'apply' });
   m.querySelector('#ok').onclick = () => { E.closeApp(S); afterResolve(); };
 }
 
@@ -1007,14 +1042,17 @@ function foundModal() {
         <input type="number" class="text-input pay-input" id="pay-in" min="0" max="5000" step="1" value="${cfg.ceoPay}" /> <span class="faint">만원 / 월</span></div>
         <div class="faint" style="font-size:11.5px;margin-top:4px">0이면 개인 자산과 멘탈이 깎이지만 런웨이가 늘어난다.</div></div>
       ${S.mode === 'employed' ? `<div class="badc" style="font-size:12.5px">⚠ ${esc(S.company.name)}에서 퇴사한다.</div>` : ''}
-      </div><div class="mf row"><button class="btn" id="x">취소</button><button class="btn primary" id="go">법인 설립</button></div>`, { wide: true });
-    m.querySelector('#cn').oninput = (e) => { cfg.name = e.target.value; };
-    m.querySelector('#dice').onclick = () => { cfg.name = E.companyName(S); draw(); };
-    m.querySelectorAll('[data-logo]').forEach((b) => { b.onclick = () => { cfg.logo = b.dataset.logo; draw(); }; });
-    m.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { cfg.sector = b.dataset.s; draw(); }; });
-    m.querySelectorAll('[data-co]').forEach((b) => { b.onclick = () => { cfg.cofounder = b.dataset.co; draw(); }; });
-    m.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { cfg.ceoPay = +b.dataset.p; draw(); }; });
+      </div><div class="mf row"><button class="btn" id="x">취소</button><button class="btn primary" id="go">법인 설립</button></div>`, { wide: true, flow: 'found' });
+    // 버튼을 눌러도 창을 다시 그리지 않고 선택 표시만 바꾼다 (다시 그리면 화면이 깜빡이고 스크롤이 튄다)
+    const pick = (attr, val) => m.querySelectorAll(`[${attr}]`).forEach((b) => b.classList.toggle('on', b.getAttribute(attr) === String(val)));
+    const nameIn = m.querySelector('#cn');
     const payIn = m.querySelector('#pay-in');
+    nameIn.oninput = (e) => { cfg.name = e.target.value; };
+    m.querySelector('#dice').onclick = () => { cfg.name = E.companyName(S); nameIn.value = cfg.name; };
+    m.querySelectorAll('[data-logo]').forEach((b) => { b.onclick = () => { cfg.logo = b.dataset.logo; pick('data-logo', cfg.logo); m.querySelector('.logo-prev').textContent = cfg.logo; }; });
+    m.querySelectorAll('[data-s]').forEach((b) => { b.onclick = () => { cfg.sector = b.dataset.s; pick('data-s', cfg.sector); }; });
+    m.querySelectorAll('[data-co]').forEach((b) => { b.onclick = () => { cfg.cofounder = b.dataset.co; pick('data-co', cfg.cofounder); }; });
+    m.querySelectorAll('[data-p]').forEach((b) => { b.onclick = () => { cfg.ceoPay = +b.dataset.p; pick('data-p', cfg.ceoPay); payIn.value = cfg.ceoPay; }; });
     payIn.oninput = () => { cfg.ceoPay = Math.round(Math.min(5000, Math.max(0, +payIn.value || 0))); m.querySelectorAll('[data-p]').forEach((b) => b.classList.toggle('on', +b.dataset.p === cfg.ceoPay)); };
     payIn.onchange = () => { payIn.value = cfg.ceoPay; };
     const cap = m.querySelector('#cap');
@@ -1043,7 +1081,7 @@ function openHQ(tab = hqTab, first = false) {
   // 창은 한 번만 열고, 이후에는 안쪽 내용만 바꾼다 (다시 열면 등장 애니메이션 때문에 깜빡인다)
   const m = openModal('', { top: true, cls: 'hq-modal', onClose: closeTop });
   const draw = (msg = '', kind = '') => {
-    m.innerHTML = `<div class="hq">${first ? `<div class="hq-welcome">🎉 ${esc(S.startup.name)} 법인 설립! 먼저 <b>경영 방침</b>을 2개 고르고, <b>인력</b> 탭에서 첫 팀원을 뽑아 보자.</div>` : ''}${hqHTML(S, hqTab, focusFxText)}</div>`;
+    m.innerHTML = `<div class="hq">${first ? `<div class="hq-welcome">🎉 ${esc(S.startup.name)} 법인 설립! 먼저 <b>경영 방침</b>을 2개 고르고, <b>인력</b> 탭에서 첫 팀원을 뽑아 보자.</div>` : ''}${hqHTML(S, hqTab, focusPreviewText)}</div>`;
     const y = draw.y || 0;
     const body = m.querySelector('.hq-body');
     if (body) body.scrollTop = y;

@@ -12,6 +12,8 @@ import {
 import * as SU from './startup.js';
 import * as SC from './school.js';
 import * as CO from './company.js';
+import * as HL from './health.js';
+import { HEALTH_EVENTS } from './data/health.js';
 import { DEV_EVENTS } from './data/devlife.js';
 import { devScene, SNIPPETS } from './data/snippets.js';
 const DEV_BY_ID = Object.fromEntries(DEV_EVENTS.map((e) => [e.id, e]));
@@ -27,7 +29,7 @@ import { statCheck, clampP, clamp, rand, randInt, pick, chance, weighted, won, h
 // 연봉이 높을수록 인상률이 줄어든다 (1억 언저리부터 체감)
 export const damp = (s, pct) => pct * clamp(1.3 - s.salary / 14000, 0.05, 1);
 
-const ALL_EVENTS = [...EVENTS, ...SCHOOL_EVENTS, ...LIFE_EVENTS, ...SPOTLIGHT_EVENTS, ...CEREMONY_EVENTS];
+const ALL_EVENTS = [...EVENTS, ...SCHOOL_EVENTS, ...LIFE_EVENTS, ...SPOTLIGHT_EVENTS, ...CEREMONY_EVENTS, ...HEALTH_EVENTS];
 export const EV = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));
 export const typeOf = (id) => COMPANY_TYPES.find((x) => x.id === id);
 const W = (e, s) => (typeof e.weight === 'function' ? e.weight(s) : e.weight || 0);
@@ -118,6 +120,7 @@ export function deserialize(str) {
   // 상점이 없어졌으니 예전에 산 장비 효과도 거둔다
   if (s.items) for (const k of ["monitor", "keyboard", "chair", "ai", "gym", "cert"]) s.items[k] = 0;
   if (s.startup) ensureCompany(s.startup);
+  HL.ensureMed(s);
   return s;
 }
 
@@ -129,6 +132,32 @@ export function focusOptions(s) {
   const ids = s.mode === 'employed' ? FOCUS_EMPLOYED : s.mode === 'leave' ? FOCUS_JOBLESS.filter((x) => x !== 'portfolio') : FOCUS_JOBLESS;
   return ids.map((id) => ({ id, ...FOCUS[id] })).concat(fam);
 }
+// 집중 항목을 고르면 한 달 동안 무엇이 얼마나 바뀌는지 미리 계산한다.
+// 지금 상태를 복사해 그 항목 하나만 한 달 돌려 본다 (성격·재능·장비·야근 보정과 스탯 상한이 그대로 반영된다).
+// 같은 달·같은 스탯이면 다시 계산하지 않는다.
+const previewCache = new Map();
+export function focusPreview(s, fid) {
+  const key = `${s.t}|${s.mode}|${fid}|${JSON.stringify(s.stats)}`;
+  if (previewCache.has(key)) return previewCache.get(key);
+  let out = {};
+  try {
+    const c = deserialize(serialize(s));
+    c.focus = [fid];
+    c.focusFx = {};
+    // 이미 거의 꽉 찬 스탯(멘탈 100 등)은 더 오를 수 없어 0으로 보이므로, 잠깐 낮춰서 항목 본래의 효과를 보여 준다
+    for (const k of Object.keys(c.stats)) if (typeof c.stats[k] === 'number' && c.stats[k] > 95) c.stats[k] = 90;
+    c.pending = null;
+    c.queue = [];
+    if (c.mode === 'student') SC.schoolMonth(c);
+    else if (c.mode === 'ceo') SU.startupMonth(c, ctx(c));
+    else personMonth(c);
+    out = (c.focusFx || {})[fid] || {};
+  } catch { out = {}; }
+  if (previewCache.size > 300) previewCache.clear();
+  previewCache.set(key, out);
+  return out;
+}
+
 // 대표일 때: 회사 경영 방침은 최대 2개, 개인 생활(휴식·운동·가족)은 따로 1개
 export const PERSONAL_FOCUS = ['rest', 'exercise', 'family', 'selfdev'];
 export function setFocus(s, list) {
@@ -286,6 +315,7 @@ function commonMonth(s) {
   }
   if (s.items.keyboard) gain(s, 'mental', 0.2 * s.items.keyboard);
   if (s.age >= 40) gain(s, 'health', -0.15);
+  HL.healthMonth(s);
   if (s.stats.mental < 30) s.burnout = Math.min(100, s.burnout + 5 * (s.personality === 'ambitious' ? 1.1 : 1));
   else if (s.stats.mental >= 60) s.burnout = Math.max(0, s.burnout - 1);
 }
@@ -581,6 +611,7 @@ export function statusList(s) {
   if (s.burnout >= 80) out.push({ name: '번아웃 위험', kind: 'bad', desc: '곧 무너질 수 있다. 휴식이 필요하다' });
   else if (s.burnout >= 50) out.push({ name: '번아웃 조짐', kind: 'bad', desc: '멘탈이 낮은 달이 이어지고 있다' });
   if (s.stats.mental < 25) out.push({ name: '멘탈 위기', kind: 'bad', desc: '멘탈 0이 되면 위험하다' });
+  for (const x of HL.healthStatus(s)) out.push(x);
   if (s.stats.health < 30) out.push({ name: '건강 위험', kind: 'bad', desc: '건강 0이면 휴직, 두 번째면 엔딩' });
   if (s.debt > 0) out.push({ name: '생활비 대출', kind: 'bad', desc: `${won(s.debt)} — 기한 안에 못 갚으면 파산`, left: Math.max(0, s.debtDue - s.t), unit: '주' });
   if (s.studentLoan > 0) out.push({ name: '학자금 상환', kind: 'neutral', desc: `남은 ${won(s.studentLoan)}` });
@@ -673,6 +704,7 @@ function G(s) {
     if (L) L.delta = L.delta ? `${L.delta}, ${d}` : d;
   };
   return {
+    treatDz: (how) => HL.treat(s, how),
     addMod: (k, v, m, o) => addMod(s, k, v, m, o),
     flag: (k, v = true) => { s.flags[k] = v; },
     count: (k, n = 1) => { s.counters[k] = (s.counters[k] || 0) + n; },

@@ -27,7 +27,9 @@ export const ACHIEVEMENTS = [
   { id: 'big_home', cat: 'life', tier: 3, icon: '🏡', name: '넓은 집', desc: '넓은 아파트로 이사한다', cond: (s) => s.home && s.home.id === 'apt_l' },
   { id: 'iron_body', cat: 'life', tier: 2, icon: '💪', name: '강철 체력', desc: '30세 이후 건강 90 이상', cond: (s) => s.age >= 30 && s.stats.health >= 90 },
   { id: 'zen', cat: 'life', tier: 2, icon: '🧘', name: '평정심', desc: '30세 이후 멘탈 90 이상', cond: (s) => s.age >= 30 && s.stats.mental >= 90 },
+  { id: 'cure_cancer', cat: 'life', tier: 3, icon: '🎗️', name: '투병 승리', desc: '암을 이겨 낸다', cond: (s) => !!(s.med && s.med.cured.includes('cancer')) },
   { id: 'go_on', cat: 'life', tier: 1, icon: '🌅', name: '인생 2막', desc: '엔딩 뒤에도 계속 살아간다', cond: (s) => !!s.ext },
+  { id: 'grandparent', cat: 'love', tier: 2, icon: '👶', name: '할머니·할아버지', desc: '손주가 태어난다', cond: (s) => !!(s.seen && s.seen.el_grandkid) },
   { id: 'end_good', cat: 'life', tier: 2, icon: '🌅', name: '해피 엔딩', desc: '정년 퇴직·조기 은퇴·CTO·상장·엑싯 중 하나로 끝낸다', cond: (s) => ['end_retire', 'end_fire', 'end_cto', 'end_ipo', 'end_exit', 'end_master', 'end_global', 'end_ceo_retire'].includes(s.ending) },
 
   // ───── 학창 시절 ─────

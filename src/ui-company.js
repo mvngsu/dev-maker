@@ -56,7 +56,7 @@ function strategyHTML(S, fxText) {
   const on = S.focus.filter((f) => !E.PERSONAL_FOCUS.includes(f));
   return `<div class="cm"><section class="cm-card wide">
     <h4>이번 분기 경영 방침 <span class="faint">${on.length}/${CEO_FOCUS_MAX} · 대표가 직접 힘을 쏟을 곳</span></h4>
-    <div class="focus-list hq-focus">${opts.map((f) => { const sel = on.includes(f.id); const fx = sel ? fxText(f.id, 3) : ''; return `<button class="chip ${sel ? 'on' : ''}" data-cf="${f.id}">${esc(f.name)}<small>${esc(f.desc)}</small>${fx ? `<span class="chip-fx">지난달 ${fx}</span>` : ''}</button>`; }).join('')}</div>
+    <div class="focus-list hq-focus">${opts.map((f) => { const sel = on.includes(f.id); const fx = fxText(f.id); return `<button class="chip ${sel ? 'on' : ''}" data-cf="${f.id}">${esc(f.name)}<small>${esc(f.desc)}</small>${fx ? `<span class="chip-fx">매달 ${fx}</span>` : ''}</button>`; }).join('')}</div>
     <div class="cm-desc" style="margin-top:8px">개인 생활(휴식·운동·가족·자기계발)은 오른쪽 패널에서 따로 1개 고른다.</div>
   </section>
   <section class="cm-card">
