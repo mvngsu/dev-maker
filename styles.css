@@ -609,6 +609,12 @@ html[data-font="xl"] .grid { grid-template-columns: 310px 1fr 330px; }
 .hq-box { border: 1px solid var(--green2); border-radius: 10px; padding: 10px 12px; background: #2386360f; }
 /* 직원 카드 */
 .pp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 8px; }
+/* 팀원이 많을 때 역할별 요약 */
+.team-sum { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+.team-sum-i { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+.team-sum-i b { display: block; font-size: 13.5px; }
+.team-sum-i small { color: var(--faint); font-size: 11.5px; font-family: var(--mono); }
+.team-toggle { width: 100%; margin-bottom: 10px; }
 .pp { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; transition: transform .12s, border-color .12s; }
 .pp:hover { transform: translateY(-2px); border-color: var(--dim); }
 .pp.cand { border-style: dashed; }

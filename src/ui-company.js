@@ -102,14 +102,48 @@ function peopleHTML(S) {
   return `<div class="cm"><section class="cm-card wide">
     <h4>우리 팀 <span class="faint">${C.team}명 · 팀 사기 ${Math.round(C.morale)} · 개발자·디자이너는 완성도, 마케터·영업은 사용자 증가에 기여</span></h4>
     ${capBar(C)}
-    ${C.staff.length ? `<div class="pp-grid">${C.staff.map((p) => personCard(p, S, 'staff')).join('')}</div>` : '<div class="faint" style="padding:8px 0">아직 혼자다. 아래 후보 중에서 첫 팀원을 뽑아 보자.</div>'}
+    ${C.staff.length ? teamList(C, S) : '<div class="faint" style="padding:8px 0">아직 혼자다. 아래 후보 중에서 첫 팀원을 뽑아 보자.</div>'}
     <div class="cm-desc">내보내면 위로금 ${won(1500)}이 들고 팀 사기가 크게 떨어진다. 사기가 낮으면 충성도 낮은 사람부터 나간다.</div>
   </section>
   <section class="cm-card wide">
     <h4>채용 후보 <span class="faint">매달 새 후보 · 후보 수준 ${q >= 0.7 ? '높음' : q >= 0.45 ? '보통' : '낮음'} (연봉 정책·회사 단계·인맥)</span></h4>
     ${cands.length ? `<div class="pp-grid">${cands.map((p) => personCard(p, S, 'cand')).join('')}</div>` : '<div class="faint">이번 달 후보를 모두 만났다. 다음 달에 새 후보가 온다.</div>'}
-    <div class="cm-actions"><button class="btn" data-act="masshire" ${C.cash >= CO.MASS_HIRE_COST ? '' : 'disabled'}>📢 공개 채용 ${CO.MASS_HIRE_N}명 <small>${won(CO.MASS_HIRE_COST)} · 개발자 3명 포함, 고를 수 없음</small></button><button class="btn" data-act="headhunt" ${C.cash >= CO.HEADHUNT_COST ? '' : 'disabled'}>🔎 헤드헌터 쓰기 <small>${won(CO.HEADHUNT_COST)} · 더 좋은 후보 3명</small></button></div>
-  </section></div>`;
+    <div class="cm-actions"><button class="btn" data-act="headhunt" ${C.cash >= CO.HEADHUNT_COST ? '' : 'disabled'}>🔎 헤드헌터 쓰기 <small>${won(CO.HEADHUNT_COST)} · 더 좋은 후보 3명</small></button></div>
+  </section>
+  ${massHireCard(C, S)}</div>`;
+}
+
+// 팀원이 많으면 역할별 요약만 보이고, '팀원 전체 보기'를 눌러야 카드가 펼쳐진다
+const STAFF_FOLD = 12;
+let staffOpen = false;
+function teamList(C, S) {
+  const groups = Object.entries(CO.ROLES).map(([id, R]) => {
+    const ps = C.staff.filter((p) => p.role === id);
+    return ps.length ? `<span class="team-sum-i"><b>${R.name} ${ps.length}명</b><small>평균 능력 ${Math.round(ps.reduce((t, p) => t + p.ovr, 0) / ps.length)}</small></span>` : '';
+  }).join('');
+  const many = C.staff.length > STAFF_FOLD;
+  const cards = `<div class="pp-grid">${C.staff.map((p) => personCard(p, S, 'staff')).join('')}</div>`;
+  if (!many) return cards;
+  return `<div class="team-sum">${groups}</div>
+    <button class="btn team-toggle" data-act="staffview">${staffOpen ? '▴ 팀원 목록 접기' : `▾ 팀원 전체 보기 (${C.staff.length}명)`}</button>
+    ${staffOpen ? cards : ''}`;
+}
+
+// 공개 채용: 인원을 골라 한 번에, 또는 사용자 한도에 맞춰 필요한 만큼
+function massHireCard(C, S) {
+  const plan = CO.hirePlan(S);
+  const sizes = CO.MASS_HIRE_SIZES.map((n) => {
+    const cost = CO.massHireCost(n);
+    return `<button class="btn" data-mass="${n}" ${C.cash >= cost ? '' : 'disabled'}>📢 ${n}명 <small>${won(cost)} · 개발자 ${Math.round(n * 0.6)}명 포함</small></button>`;
+  }).join('');
+  const auto = plan.n
+    ? `<button class="btn primary" data-mass="${plan.n}" ${C.cash >= plan.cost ? '' : 'disabled'}>🎯 필요한 만큼 채용: ${plan.n}명 <small>${won(plan.cost)}${C.cash >= plan.cost ? '' : ' · 현금 부족'} · 감당 사용자 ${plan.target.toLocaleString()}명까지</small></button>`
+    : `<button class="btn" disabled>🎯 필요한 만큼 채용 <small>${esc(plan.why)}</small></button>`;
+  return `<section class="cm-card wide">
+    <h4>공개 채용 <span class="faint">후보를 고를 수 없고 수준은 보통 · 1인당 채용비 ${won(CO.massHireCost(1))}</span></h4>
+    <div class="cm-actions">${auto}${sizes}</div>
+    <div class="cm-desc">'필요한 만큼 채용'은 팀이 감당하는 사용자 수가 지금 사용자의 1.3배(시장 한도까지)가 되도록 인원을 어림해서 한 번에 뽑는다. 사람이 늘면 매달 월급도 그만큼 늘어난다.</div>
+  </section>`;
 }
 
 function policyCard(S) {
@@ -218,12 +252,14 @@ export function bindHQ(root, S, after) {
   }
   root.querySelectorAll('[data-hire]').forEach((b) => { b.onclick = () => { if (CO.hireCand(S, b.dataset.hire)) after('🎉 새 팀원 합류!', 'good'); }; });
   root.querySelectorAll('[data-fire]').forEach((b) => { b.onclick = () => { if (confirm('정말 내보낼까? (위로금 1,500만, 팀 사기 크게↓)') && CO.fire(S, b.dataset.fire)) after('', 'bad'); }; });
+  root.querySelectorAll('[data-mass]').forEach((b) => { b.onclick = () => { const n = +b.dataset.mass; if (CO.massHire(S, n)) after(`📢 ${n}명 합류!`, 'good'); }; });
   root.querySelectorAll('[data-act]').forEach((b) => {
     b.onclick = () => {
       const a = b.dataset.act;
       if (a === 'stepdown') { if (confirm('대표에서 물러나 은퇴할까? 게임이 끝난다.') && E.stepDown(S)) after(); return; }
       if (a === 'sale') { if (confirm('매각 자문사에 회사 매각을 의뢰할까? 2~4개월 뒤 인수 제안이 온다. (제안을 보고 거절할 수 있다)') && CO.startSale(S)) after('🤝 매각 자문사에 의뢰했다'); return; }
-      const ok = a === 'masshire' ? CO.massHire(S) : a === 'headhunt' ? CO.headhunt(S) : a === 'borrow' ? CO.borrow(S) : CO.repay(S);
+      if (a === 'staffview') { staffOpen = !staffOpen; after(); return; }
+      const ok = a === 'headhunt' ? CO.headhunt(S) : a === 'borrow' ? CO.borrow(S) : CO.repay(S);
       if (ok) after();
     };
   });

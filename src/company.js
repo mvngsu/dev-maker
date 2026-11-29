@@ -252,24 +252,43 @@ export function userLimit(S) {
   return team < market ? { limit: team, why: 'team', team, market } : { limit: market, why: 'market', team, market };
 }
 
-// 공개 채용: 한 번에 5명 (후보를 고를 수 없고 수준은 보통)
+// 공개 채용: 한 번에 여러 명 (후보를 고를 수 없고 수준은 보통). 60%는 개발자
 export const MASS_HIRE_N = 5;
-export const MASS_HIRE_COST = HIRE_COST * MASS_HIRE_N * 2;
-export function massHire(s) {
+export const MASS_HIRE_SIZES = [5, 20, 50];
+export const massHireCost = (n) => HIRE_COST * n * 2;
+export const MASS_HIRE_COST = massHireCost(MASS_HIRE_N);
+export function massHire(s, n = MASS_HIRE_N) {
   const S = s.startup;
-  const cost = MASS_HIRE_COST;
+  n = Math.max(1, Math.round(n));
+  const cost = massHireCost(n);
   if (!S || S.cash < cost) return false;
   S.cash -= cost;
+  const devs = Math.round(n * 0.6);
   const names = [];
-  for (let i = 0; i < MASS_HIRE_N; i++) {
-    const p = genPerson(candQuality(s) * 0.9, i < 3 ? 'dev' : undefined);
+  for (let i = 0; i < n; i++) {
+    const p = genPerson(candQuality(s) * 0.9, i < devs ? 'dev' : undefined);
     p.joinedT = s.t;
     S.staff.push(p);
     names.push(p.name);
   }
   S.team = S.staff.length;
-  log(s, 'feat', `공개 채용으로 ${MASS_HIRE_N}명 합류 (${names.join(', ')}) — 팀 ${S.team}명`);
+  log(s, 'feat', `공개 채용으로 ${n}명 합류 (${n <= 6 ? names.join(', ') : `개발자 ${devs}명 포함`}) — 팀 ${S.team}명`);
   return true;
+}
+
+// '필요한 만큼 채용': 팀이 감당하는 사용자 수가 지금 사용자의 1.3배(최소 +5만 명)가 되도록 필요한 인원.
+// 시장 한도보다 더 뽑지는 않는다. 공개 채용 수준의 사람 기준으로 어림한다.
+export function hirePlan(s) {
+  const S = s.startup;
+  const L = userLimit(S);
+  const target = Math.min(L.market, Math.max(S.users * 1.3, S.users + 50000));
+  const gap = target - capacityOf(S);
+  if (gap <= 0) return { n: 0, why: L.team >= L.market ? '이미 시장 한도만큼 감당한다' : '지금 팀으로 충분하다' };
+  const devSkill = 25 + candQuality(s) * 0.9 * 25 + 30;
+  const perDev = 50000 * (0.5 + devSkill / 100);
+  const perHead = 0.6 * perDev + 0.4 * (0.5 * perDev + 0.5 * 12000); // 나머지 40%도 절반은 개발자
+  const n = Math.ceil(gap / perHead);
+  return { n, cost: massHireCost(n), target: Math.round(target) };
 }
 
 export function estValue(s) {
