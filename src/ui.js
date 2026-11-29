@@ -1154,6 +1154,7 @@ function openSettings() {
     <div class="kv"><span>효과음</span><b><button class="mini" id="sfxt">${pref.sound !== false ? '켜짐' : '꺼짐'}</button> <input type="range" id="vol" min="0" max="1" step="0.05" value="${pref.vol ?? 0.5}" style="width:110px;vertical-align:middle" /></b></div>
     <div class="kv"><span>시작 연도</span><b>${START_YEAR}년</b></div>
     <div style="margin-top:14px" class="actions">
+      ${S && S.ext && !S.ending ? '<button class="btn primary" id="wrapup">🏁 그만하고 결산하기<small>지금까지의 삶을 엔딩으로 정리하고 결과 카드를 본다</small></button>' : ''}
       <button class="btn" id="restart">새로 시작하기<small>지금 판은 사라진다</small></button>
       <button class="btn danger" id="wipe">지난 기록 모두 지우기</button>
     </div></div>
@@ -1163,6 +1164,13 @@ function openSettings() {
   m.querySelector('#sfxt').onclick = (e) => { pref.sound = pref.sound === false; saveJSON(PREF, pref); SFX.setSound(pref.sound); e.target.textContent = pref.sound ? '켜짐' : '꺼짐'; SFX.play('good'); };
   m.querySelector('#vol').onchange = (e) => { pref.vol = +e.target.value; saveJSON(PREF, pref); SFX.setVolume(pref.vol); SFX.play('coin'); };
   m.querySelector('#fxt').onclick = (e) => { pref.fx = pref.fx === false; saveJSON(PREF, pref); FX.setFx(pref.fx); e.target.textContent = pref.fx ? '켜짐' : '꺼짐'; if (pref.fx) FX.flash('good'); };
+  const wb = m.querySelector('#wrapup');
+  if (wb) wb.onclick = () => {
+    if (!wb.dataset.sure) { wb.dataset.sure = '1'; wb.innerHTML = '정말 여기서 끝낼까요? 한 번 더 누르면 결산합니다'; return; }
+    if (!E.wrapUp(S)) return;
+    closeTop();
+    finish();
+  };
   m.querySelector('#restart').onclick = () => {
     const b = m.querySelector('#restart');
     if (b.dataset.sure) { localStorage.removeItem(SAVE); closeTop(); closeModal(); showStart(); return; }

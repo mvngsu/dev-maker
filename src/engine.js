@@ -383,7 +383,10 @@ function rollEvents(s) {
     queue(s, 'side_01');
   }
   if (s.burnout >= 100 && s.mode !== 'leave' && !s.queue.some((q) => q.id === 'life_03')) queue(s, 'life_03');
-  if (s.assets + LIFE.homeEquity(s) - s.debt >= 200000 && s.age < 45 && s.t - (s.flags.fireAsk ?? -99) >= 12) {
+  // 조기 은퇴 제안: 보통 1년마다, 두 번 이상 거절하면 3년·6년…으로 점점 뜸하게 묻는다
+  const fireNo = s.counters.fireNo || 0;
+  const fireGap = fireNo >= 2 ? 36 * (fireNo - 1) : 12;
+  if (s.assets + LIFE.homeEquity(s) - s.debt >= 200000 && s.age < 45 && s.t - (s.flags.fireAsk ?? -99) >= fireGap) {
     s.flags.fireAsk = s.t;
     queue(s, 'sys_fire');
   }
@@ -484,7 +487,7 @@ function checkEndings(s) {
   // 엔딩 뒤에도 경영하던 대표가 쓰러지면 경영에서 물러나 은퇴 생활로 간다
   if (s.stats.health <= 0 && s.ext && s.mode === 'ceo' && s.healthZero >= 1) return stepDown(s, '건강이 더는 버티지 못했다. ', 'end_health');
   if (s.stats.health <= 0) {
-    if (s.healthZero >= 1) return end(s, 'end_health');
+    if (s.healthZero >= 1) return end(s, 'end_health', true);
     s.healthZero = 1;
     s.stats.health = 35;
     queue(s, 'sys_health');
@@ -536,6 +539,18 @@ export function stepDown(s, why = '', id = 'end_ceo_retire') {
   if (s.mode !== 'ceo' || !s.startup) return false;
   log(s, 'chore', `${why}${s.age}세, ${s.startup.name} 대표에서 물러난다`);
   end(s, id, true);
+  return true;
+}
+
+// 엔딩 뒤 이어 사는 중에 플레이어가 직접 그만두고 결산한다 (설정 창의 버튼)
+export function wrapUp(s) {
+  if (!s.ext || s.ending) return false;
+  s.pending = null;
+  s.queue = [];
+  s.app = null;
+  if (s.mode === 'ceo' && s.startup) return stepDown(s, '이쯤에서 마무리하기로 했다. ');
+  log(s, 'chore', `${s.age}세, 이쯤에서 이야기를 마무리하기로 했다`);
+  end(s, s.age >= 55 ? 'end_retire' : 'end_wrapup', true);
   return true;
 }
 
@@ -714,7 +729,8 @@ function G(s) {
     startApply: (opts) => { if (s.mode !== 'ceo') s.queue.unshift({ kind: 'apply', opts }); },
     setJobless: (reason) => setJobless(s, reason),
     leave: (m) => doLeave(s, m),
-    end: (id) => end(s, id),
+    // force: 플레이어가 직접 고른 엔딩은 엔딩 뒤 이어 사는 중에도 게임을 끝낸다
+    end: (id, force = false) => end(s, id, force),
     found: (opts) => s.queue.unshift({ kind: 'found', opts }),
     salaryPct: (p) => { s.salary = Math.round(s.salary * (1 + damp(s, p) / 100)); s.maxSalary = Math.max(s.maxSalary, s.salary); },
     goAbroad: () => goAbroad(s),
@@ -757,7 +773,8 @@ function ctx(s) {
     companyName: () => companyName(s),
     toJobless: () => toJobless(s),
     finalEnd: (id) => end(s, id, true),
-    end: (id) => end(s, id),
+    // force: 플레이어가 직접 고른 엔딩은 엔딩 뒤 이어 사는 중에도 게임을 끝낸다
+    end: (id, force = false) => end(s, id, force),
   };
 }
 

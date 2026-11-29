@@ -300,7 +300,7 @@ export function startGlobe(canvas) {
         g.fillStyle = '#d29922'; g.beginPath(); g.arc(sx, sy - drop - 10 * devicePixelRatio, 6 * devicePixelRatio, 0, Math.PI * 2); g.fill();
         g.strokeStyle = '#d29922'; g.beginPath(); g.moveTo(sx, sy - drop - 4 * devicePixelRatio); g.lineTo(sx, sy - drop); g.stroke();
         if (t >= 1) {
-          g.font = `${13 * devicePixelRatio}px 'Malgun Gothic', sans-serif`;
+          g.font = `${13 * devicePixelRatio}px 'Noto Sans KR', 'Malgun Gothic', sans-serif`;
           g.fillStyle = 'rgba(230,237,243,0.9)';
           g.fillText(pin.label, sx + 12 * devicePixelRatio, sy - 14 * devicePixelRatio);
         }

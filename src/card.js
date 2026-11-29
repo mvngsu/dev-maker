@@ -68,8 +68,8 @@ export function drawCard(r) {
   c.width = W * dpr; c.height = H * dpr;
   const g = c.getContext('2d');
   g.scale(dpr, dpr);
-  const mono = "'D2Coding', Consolas, 'Malgun Gothic', monospace";
-  const sans = "'Pretendard', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
+  const mono = "'Nanum Gothic Coding', 'D2Coding', Consolas, 'Malgun Gothic', monospace";
+  const sans = "'Noto Sans KR', 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif";
 
   const grad = g.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, '#161b22'); grad.addColorStop(1, '#0d1117');
