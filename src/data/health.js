@@ -11,8 +11,6 @@ export const DISEASES = {
   joint: { name: '관절염', hp: -0.2, mp: -0.2, cost: 8, sev: 0.05, minAge: 48, cure: 0.6, cureCost: 1200, desc: '무릎이 시큰거린다 (인공관절 수술 가능)' },
   heart: { name: '심장질환', hp: -0.6, mp: -0.2, cost: 25, sev: 1.2, minAge: 50, cure: 0.7, cureCost: 3000, desc: '협심증 진단. 스텐트 시술이 필요할 수 있다' },
   cataract: { name: '백내장', hp: 0, mp: -0.4, cost: 3, sev: 0, minAge: 52, cure: 0.95, cureCost: 300, desc: '눈앞이 뿌옇다 (수술하면 낫는다)' },
-  stroke: { name: '뇌졸중 후유증', hp: -0.5, mp: -0.4, cost: 30, sev: 1.0, minAge: 55, cure: 0, cureCost: 0, desc: '재활이 필요하다' },
-  dementia: { name: '경도 인지장애', hp: -0.1, mp: -0.5, cost: 20, sev: 0.6, minAge: 65, cure: 0, cureCost: 0, desc: '자꾸 깜빡한다. 진행을 늦추는 게 중요하다' },
 };
 
 const newDz = (s) => DISEASES[s.med.newDz];
