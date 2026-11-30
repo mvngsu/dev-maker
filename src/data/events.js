@@ -111,7 +111,7 @@ export const EVENTS = [
     choices: [
       { label: 'SI 업체에 지원한다 (서류 거의 통과)', effects: { log: 'SI 업체에 지원', run: (s, g) => g.startApply({ type: 'si', docBonus: 0.6 }) } },
       { label: '조금만 더 버틴다', effects: { mental: -10, log: '6개월만 더 해보기로 했다', run: (s) => { s.jobDeadline += 6; } } },
-      { label: '다른 길을 알아본다', effects: { log: '다른 길을 알아보기로 했다', run: (s, g) => g.end('end_other', true) } },
+      { label: '다른 길을 알아본다', effects: { log: '다른 길을 알아보기로 했다', run: (s, g) => g.end('end_other') } },
     ],
   },
 
@@ -782,7 +782,7 @@ export const EVENTS = [
       { label: '심리상담을 시작한다 (50만원)', show: (s) => s.assets >= 50, effects: { assets: -50, mental: 20, log: '상담을 받으며 천천히 회복하기로 했다', run: (s, g) => { s.burnout = Math.max(0, s.burnout - 30); g.addMod('mentalRecovery', 1.5, 6, { tag: 'recovery' }); g.apply({ resilience: 2 }); if (s.flags.depression) g.count('therapyAfter', 3); } } },
       { label: '퇴사하고 쉰다', show: (s) => s.mode === 'employed' || s.mode === 'ceo', effects: { mental: 20, log: '퇴사하고 쉬기로 했다', run: (s, g) => { s.burnout = 20; if (s.mode === 'ceo') g.closeStartup(); else g.setJobless('번아웃 퇴사'); g.addMod('mentalRecovery', 2, 6, { tag: 'recovery' }); } } },
       { label: '집에서 아무것도 안 하고 쉰다', effects: { mental: 18, log: '일주일 동안 휴대폰을 끄고 잠만 잤다', run: (s) => { s.burnout = Math.max(0, s.burnout - 25); if (s.mode === 'employed') s.promo = Math.max(0, s.promo - 2); } } },
-      { label: '업계를 떠난다 (게임 종료)', effects: { log: '', run: (s, g) => g.end('end_burnout', true) } },
+      { label: '업계를 떠난다 (게임 종료)', effects: { log: '', run: (s, g) => g.end('end_burnout') } },
     ],
   },
   {
@@ -796,7 +796,7 @@ export const EVENTS = [
       { label: '심리상담을 시작한다 (50만원)', show: (s) => s.assets >= 50, effects: { assets: -50, mental: 20, log: '상담을 받으며 천천히 회복하기로 했다', run: (s, g) => { s.burnout = Math.max(0, s.burnout - 30); g.addMod('mentalRecovery', 1.5, 6, { tag: 'recovery' }); g.apply({ resilience: 2 }); if (s.flags.depression) g.count('therapyAfter', 3); } } },
       { label: '퇴사하고 쉰다', show: (s) => s.mode === 'employed' || s.mode === 'ceo', effects: { mental: 20, log: '퇴사하고 쉬기로 했다', run: (s, g) => { s.burnout = 20; if (s.mode === 'ceo') g.closeStartup(); else g.setJobless('번아웃 퇴사'); g.addMod('mentalRecovery', 2, 6, { tag: 'recovery' }); } } },
       { label: '집에서 아무것도 안 하고 쉰다', effects: { mental: 18, log: '일주일 동안 휴대폰을 끄고 잠만 잤다', run: (s) => { s.burnout = Math.max(0, s.burnout - 25); if (s.mode === 'employed') s.promo = Math.max(0, s.promo - 2); } } },
-      { label: '업계를 떠난다 (게임 종료)', effects: { log: '', run: (s, g) => g.end('end_burnout', true) } },
+      { label: '업계를 떠난다 (게임 종료)', effects: { log: '', run: (s, g) => g.end('end_burnout') } },
     ],
   },
   {
@@ -888,7 +888,7 @@ export const EVENTS = [
     id: 'sys_fire', title: '조기 은퇴', type: 'choice', tag: 'chore', weight: 0,
     text: (s) => `통장 잔고가 ${s.fmt(s.assets)}을 넘었다. 마흔다섯이 되기 전에 노트북을 덮을 수도 있다.`,
     choices: [
-      { label: '노트북을 덮는다', effects: { log: '', run: (s, g) => g.end('end_fire', true) } },
+      { label: '노트북을 덮는다', effects: { log: '', run: (s, g) => g.end('end_fire') } },
       { label: '아직 할 일이 남았다', effects: { log: '조금 더 일하기로 했다', run: (s, g) => g.count('fireNo') } },
     ],
   },

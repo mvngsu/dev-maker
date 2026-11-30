@@ -116,7 +116,6 @@ function showStart() {
         <div class="start-actions" id="sa">
           <button class="btn primary" id="go">시작하기</button>
           ${saved && !saved.ending ? `<button class="btn" id="cont">이어하기 <small>${esc(saved.name)} · ${E.dateStr(saved)} · ${saved.age}세</small></button>` : ''}
-          ${E.canContinue(saved) ? `<button class="btn" id="cont2">🌅 계속 살아가기 <small>${esc(saved.name)} · ${esc(ENDINGS[saved.ending].name)} 엔딩 뒤 · ${saved.age}세</small></button>` : ''}
         </div>
         <div class="start-ach"><button class="btn" id="achstart">🏅 업적 <small>${achSummary().n} / ${achSummary().total}</small></button></div>
         <div class="cloud-row" id="cloudrow"></div>
@@ -132,8 +131,6 @@ function showStart() {
   nm.onkeydown = (e) => { if (e.key === 'Enter') rollAndStart(nm.value.trim()); };
   const c = document.getElementById('cont');
   if (c) c.onclick = () => { S = saved; showGame(); };
-  const c2 = document.getElementById('cont2');
-  if (c2) c2.onclick = () => { S = saved; if (!E.continueLife(S)) return; save(); showGame(); SFX.play('levelup'); FX.banner(S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good'); };
   renderCloudRow();
   document.getElementById('achstart').onclick = () => openAchievements();
   document.querySelectorAll('[data-h]').forEach((el) => { el.onclick = () => showResult(hist[+el.dataset.h], { fromHistory: true }); });
@@ -146,7 +143,6 @@ async function rollAndStart(name) {
   document.getElementById('nm').disabled = true;
   const cont = document.getElementById('cont');
   if (cont) cont.remove();
-  document.getElementById('cont2')?.remove();
   const finalName = name || E.randomName();
   const roll = E.rollBirth(document.getElementById('gd').value);
   document.getElementById('gd').disabled = true;
@@ -1154,7 +1150,6 @@ function openSettings() {
     <div class="kv"><span>효과음</span><b><button class="mini" id="sfxt">${pref.sound !== false ? '켜짐' : '꺼짐'}</button> <input type="range" id="vol" min="0" max="1" step="0.05" value="${pref.vol ?? 0.5}" style="width:110px;vertical-align:middle" /></b></div>
     <div class="kv"><span>시작 연도</span><b>${START_YEAR}년</b></div>
     <div style="margin-top:14px" class="actions">
-      ${S && S.ext && !S.ending ? '<button class="btn primary" id="wrapup">🏁 그만하고 결산하기<small>지금까지의 삶을 엔딩으로 정리하고 결과 카드를 본다</small></button>' : ''}
       <button class="btn" id="restart">새로 시작하기<small>지금 판은 사라진다</small></button>
       <button class="btn danger" id="wipe">지난 기록 모두 지우기</button>
     </div></div>
@@ -1164,13 +1159,6 @@ function openSettings() {
   m.querySelector('#sfxt').onclick = (e) => { pref.sound = pref.sound === false; saveJSON(PREF, pref); SFX.setSound(pref.sound); e.target.textContent = pref.sound ? '켜짐' : '꺼짐'; SFX.play('good'); };
   m.querySelector('#vol').onchange = (e) => { pref.vol = +e.target.value; saveJSON(PREF, pref); SFX.setVolume(pref.vol); SFX.play('coin'); };
   m.querySelector('#fxt').onclick = (e) => { pref.fx = pref.fx === false; saveJSON(PREF, pref); FX.setFx(pref.fx); e.target.textContent = pref.fx ? '켜짐' : '꺼짐'; if (pref.fx) FX.flash('good'); };
-  const wb = m.querySelector('#wrapup');
-  if (wb) wb.onclick = () => {
-    if (!wb.dataset.sure) { wb.dataset.sure = '1'; wb.innerHTML = '정말 여기서 끝낼까요? 한 번 더 누르면 결산합니다'; return; }
-    if (!E.wrapUp(S)) return;
-    closeTop();
-    finish();
-  };
   m.querySelector('#restart').onclick = () => {
     const b = m.querySelector('#restart');
     if (b.dataset.sure) { localStorage.removeItem(SAVE); closeTop(); closeModal(); showStart(); return; }
@@ -1186,8 +1174,7 @@ function openSettings() {
 // ───────────────────── 엔딩 ─────────────────────
 function finish() {
   FX.danger(0);
-  if (S.ending === 'end_death') { SFX.play('farewell'); FX.banner(`향년 ${S.age}세`, 'REST IN PEACE', 'calm'); }
-  else if (['end_burnout', 'end_bankrupt', 'end_health', 'end_other', 'end_startup_fail'].includes(S.ending)) { FX.shake('big'); FX.flash('bad'); SFX.play('gameover'); } else { FX.confetti(160); SFX.play('fanfare'); }
+  if (['end_burnout', 'end_bankrupt', 'end_health', 'end_other', 'end_startup_fail'].includes(S.ending)) { FX.shake('big'); FX.flash('bad'); SFX.play('gameover'); } else { FX.confetti(160); SFX.play('fanfare'); }
   stopLoop();
   closeModal();
   render();
@@ -1198,26 +1185,14 @@ function finish() {
     saveJSON(HIST, hist.slice(0, 30));
     S.recorded = true;
   }
-  // 이어 살 수 있는 엔딩이면 세이브를 남겨 둔다 (시작 화면에서 계속 살아가기)
-  if (S.ending !== 'end_death' && !S.ext) { try { localStorage.setItem(SAVE, E.serialize(S)); } catch { /* 저장 공간 부족 */ } } else localStorage.removeItem(SAVE);
+  // 끝난 판의 세이브는 지운다 (기록은 지난 기록·결과 카드에 남는다)
+  localStorage.removeItem(SAVE);
   CLOUD.deleteSave();
   const E2 = ENDINGS[S.ending];
-  const canGoOn = E.canContinue(S);
   const m = openModal(`${header(`엔딩: ${E2.name}`)}<div class="mb"><div class="mono"><span class="tag ${E2.tag}">${E2.tag}:</span> ${esc(E2.log)}</div>
     <div class="dim" style="margin-top:8px">만 ${S.age}세, ${E.dateStr(S)}. 커리어 로그를 마저 보거나 결과 카드를 확인하세요.</div>
     ${(S.achGot || []).length ? `<div class="end-ach"><h4>🏅 이번 생에 새로 달성한 업적 ${S.achGot.length}개</h4><div>${S.achGot.map((id) => ACH_BY_ID[id]).filter(Boolean).map((a) => `<span class="end-ach-i t${a.tier}" title="${esc(a.desc)}">${a.icon} ${esc(a.name)}</span>`).join('')}</div></div>` : ''}</div>
-    ${canGoOn ? `<div class="go-on"><b>🌅 이야기는 계속될 수 있다</b><span>${S.age >= 55 && S.mode === 'ceo' && S.startup ? `은퇴하지 않고 ${esc(S.startup.name)}를 계속 경영한다. 원할 때 경영실에서 물러날 수 있고, 나이가 들수록 건강이 줄어든다.` : '처음부터 다시 일자리를 찾는다. 60세가 되면 은퇴하며 이야기가 끝난다.'} 지금 결과는 기록에 남는다.</span></div>` : ''}
-    <div class="mf row"><button class="btn" id="stay">로그 보기</button><button class="btn" id="card">결과 카드 보기</button>${canGoOn ? '<button class="btn primary" id="goon">🌅 계속 살아가기</button>' : ''}</div>`);
-  const goon = m.querySelector('#goon');
-  if (goon) goon.onclick = () => {
-    if (!E.continueLife(S)) return;
-    closeModal();
-    save();
-    SFX.play('levelup');
-    FX.banner(S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
-    render();
-    schedule();
-  };
+    <div class="mf row"><button class="btn" id="stay">로그 보기</button><button class="btn primary" id="card">결과 카드 보기</button></div>`);
   m.querySelector('#card').onclick = () => { closeModal(); showResult(r, { log: S.log }); };
   m.querySelector('#stay').onclick = () => {
     closeModal();
@@ -1229,8 +1204,6 @@ function finish() {
 
 function showResult(r, { log = null, shared = false, fromHistory = false } = {}) {
   stopLoop();
-  // 방금 끝난 판이면 결과 화면에서도 이어 살 수 있다
-  const canGoOnHere = !shared && !fromHistory && S && S.result === r && E.canContinue(S);
   closeModal();
   $app.innerHTML = `<div class="result-wrap">
     ${shared ? '<div class="mono dim">누군가의 개발자 인생이 공유됐습니다</div>' : ''}
@@ -1240,21 +1213,11 @@ function showResult(r, { log = null, shared = false, fromHistory = false } = {})
       ${!shared && CLOUD.cloudEnabled() ? `<button class="btn primary" id="hofsub" ${r.hallId ? 'disabled' : ''}>${r.hallId ? '🏆 명예의 전당 등록됨' : '🏆 명예의 전당에 올리기'}</button>` : ''}
       ${CLOUD.cloudEnabled() ? '<button class="btn" id="hofview">순위 보기</button>' : ''}
       ${shared ? '' : '<button class="btn" id="img">🖼 이미지로 저장</button><button class="btn" id="txt">📋 텍스트 복사</button><button class="btn" id="lnk">🔗 링크 복사</button>'}
-      ${canGoOnHere ? '<button class="btn primary" id="goon2">🌅 계속 살아가기</button>' : ''}
       <button class="btn primary" id="again">${shared ? '나도 살아보기' : '다시 태어나기'}</button>
       ${fromHistory ? '<button class="btn" id="back">돌아가기</button>' : ''}
     </div>
     ${log ? `<details style="width:min(760px,100%)"><summary class="mono dim" style="cursor:pointer">$ git log --oneline (${log.length})</summary><div class="log" style="max-height:50vh;background:var(--panel);border:1px solid var(--line);border-radius:8px;margin-top:8px">${log.slice().reverse().map((l) => logLine(l, false)).join('')}</div></details>` : ''}
   </div>`;
-  const g2 = document.getElementById('goon2');
-  if (g2) g2.onclick = () => {
-    if (!E.continueLife(S)) return;
-    save();
-    showGame();
-    SFX.play('levelup');
-    FX.banner(S.mode === 'ceo' ? '계속 경영' : '다시 시작', 'TO BE CONTINUED', 'good');
-    schedule();
-  };
   const again = document.getElementById('again');
   again.onclick = () => { if (location.hash) history.replaceState(null, '', location.pathname + location.search); showStart(); };
   const back = document.getElementById('back');

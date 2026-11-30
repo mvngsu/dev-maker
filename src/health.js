@@ -8,6 +8,9 @@ export { DISEASES };
 // 예전 저장(은퇴 생활 시절의 s.elder)도 이어받는다
 export function ensureMed(s) {
   if (!s.med) s.med = { dz: (s.elder && s.elder.dz) || [], newDz: null, cured: (s.elder && s.elder.cured) || [] };
+  // 없어진 병(예전 저장의 노년 질병)은 걸러 낸다
+  if (s.med.dz.some((d) => !DISEASES[d.id])) s.med.dz = s.med.dz.filter((d) => DISEASES[d.id]);
+  if (s.med.newDz && !DISEASES[s.med.newDz]) s.med.newDz = null;
   return s.med;
 }
 

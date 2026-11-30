@@ -115,6 +115,7 @@ export function serialize(s) {
 }
 export function deserialize(str) {
   const s = attachHelpers(JSON.parse(str));
+  delete s.ext; // 이어 살기가 없어졌다: 예전 저장은 55세 정년에 끝난다
   migrateStats(s);
   LIFE.ensureLife(s);
   // 상점이 없어졌으니 예전에 산 장비 효과도 거둔다
@@ -212,18 +213,12 @@ export function tick(s) {
     return;
   }
 
-  // 엔딩 뒤 다시 일하던 사람은 60세에 은퇴하며 게임이 끝난다. 예전 저장의 은퇴 생활도 여기서 끝낸다
-  // (회사를 운영 중인 대표는 직접 물러날 때까지 계속 경영한다)
-  if (s.ext && s.mode !== 'student' && s.mode !== 'ceo' && (s.age >= 60 || s.mode === 'retired')) { end(s, 'end_retire', true); return; }
+  // 예전 저장의 은퇴 생활은 정년 퇴직으로 마무리한다
+  if (s.mode === 'retired') { end(s, 'end_retire'); return; }
 
   // 1. 집중 항목에 따른 스탯 변화
-  if (s.mode === 'ceo') {
-    SU.startupMonth(s, ctx(s));
-    // 60세가 넘은 대표도 늙는다 (은퇴 생활과 같은 속도)
-    if (s.ext && s.age >= 60 && s.mode === 'ceo') s.stats.health = Math.max(0, s.stats.health - (0.12 + (s.age - 60) * 0.012));
-    // 65세부터는 몸이 갑자기 경영을 허락하지 않을 수 있다 (75세 연 12%, 85세 연 22% 정도)
-    if (s.ext && s.age >= 65 && s.mode === 'ceo' && Math.random() < (s.age - 64) * 0.001) { stepDown(s, '갑자기 쓰러져 병원에 실려 갔다. ', 'end_health'); return; }
-  } else personMonth(s);
+  if (s.mode === 'ceo') SU.startupMonth(s, ctx(s));
+  else personMonth(s);
   commonMonth(s);
 
   // 2. 연봉 정산과 생활비, 집·가족
@@ -484,15 +479,14 @@ function checkEndings(s) {
     s.counters.mentalBreaks = (s.counters.mentalBreaks || 0) + 1;
     if (!s.queue.some((q) => q.id === 'life_break' || q.id === 'life_03')) queue(s, 'life_break');
   }
-  // 엔딩 뒤에도 경영하던 대표가 쓰러지면 경영에서 물러나 은퇴 생활로 간다
-  if (s.stats.health <= 0 && s.ext && s.mode === 'ceo' && s.healthZero >= 1) return stepDown(s, '건강이 더는 버티지 못했다. ', 'end_health');
   if (s.stats.health <= 0) {
-    if (s.healthZero >= 1) return end(s, 'end_health', true);
+    if (s.healthZero >= 1) return end(s, 'end_health');
     s.healthZero = 1;
     s.stats.health = 35;
     queue(s, 'sys_health');
     if (s.mode === 'employed') doLeave(s, 3);
   }
+  // 55세: 정년. 여기서 게임이 끝난다 (특별한 커리어를 쌓았으면 그에 맞는 엔딩)
   if (s.age >= 55) finalJudge(s);
 }
 
@@ -517,10 +511,8 @@ function heldStake(s) {
   s.record.maxValuation = Math.max(s.record.maxValuation, val);
 }
 
-// force: 엔딩 뒤 이어 사는 중에도 진짜로 끝낸다 (물러나기·정년·매각)
-export function end(s, id, force = false) {
+export function end(s, id) {
   if (s.ending) return;
-  if (s.ext && !force) { if (id === 'end_bankrupt') personalRecovery(s); return; }
   s.ending = id;
   s.endT = s.t;
   if (s.mode === 'employed' && s.company) s.lastTitle = `${s.company.name} ${rankName(s)}`;
@@ -532,70 +524,6 @@ export function end(s, id, force = false) {
   s.queue = [];
   s.app = null;
   s.result = buildResult(s);
-}
-
-// 엔딩 뒤 계속 경영하던 대표가 물러난다 → 게임이 끝난다 (지분 가치는 결과 카드에 남는다)
-export function stepDown(s, why = '', id = 'end_ceo_retire') {
-  if (s.mode !== 'ceo' || !s.startup) return false;
-  log(s, 'chore', `${why}${s.age}세, ${s.startup.name} 대표에서 물러난다`);
-  end(s, id, true);
-  return true;
-}
-
-// 엔딩 뒤 이어 사는 중에 플레이어가 직접 그만두고 결산한다 (설정 창의 버튼)
-export function wrapUp(s) {
-  if (!s.ext || s.ending) return false;
-  s.pending = null;
-  s.queue = [];
-  s.app = null;
-  if (s.mode === 'ceo' && s.startup) return stepDown(s, '이쯤에서 마무리하기로 했다. ');
-  log(s, 'chore', `${s.age}세, 이쯤에서 이야기를 마무리하기로 했다`);
-  end(s, s.age >= 55 ? 'end_retire' : 'end_wrapup', true);
-  return true;
-}
-
-// 엔딩 뒤 이어 갈 수 있는가: 55세 전이면 다시 일을 찾고, 55세 이후에는 회사를 운영 중인 대표만 계속 경영한다
-export function canContinue(s) {
-  if (!s || !s.ending || s.ending === 'end_death' || s.ext) return false;
-  if (s.age < 55) return true;
-  return s.mode === 'ceo' && !!s.startup && !['end_exit', 'end_bankrupt', 'end_health'].includes(s.ending);
-}
-
-// 엔딩을 본 뒤 계속 살아간다
-export function continueLife(s) {
-  if (!canContinue(s)) return false;
-  s.ext = { from: s.ending, fromName: ENDINGS[s.ending].name, age: s.age, t: s.t };
-  s.ending = null;
-  s.recorded = false;
-  s.pending = null;
-  s.queue = [];
-  // 회사를 운영 중이면 은퇴하지 않고 계속 경영한다 (경영실에서 직접 물러날 수 있다)
-  if (s.age >= 55 && s.mode === 'ceo' && s.startup) {
-    s.healthZero = 0;
-    s.stats.health = Math.max(s.stats.health, 35);
-    s.stats.mental = Math.max(s.stats.mental, 35);
-    sanitizeFocus(s);
-    log(s, 'refactor', `${s.age}세, 은퇴는 아직이다. ${s.startup.name}를 계속 이끈다 (경영실에서 언제든 물러날 수 있다)`);
-    return true;
-  }
-  // 다시 시작: 하던 일은 정리하고 취업 준비부터
-  if (s.mode === 'ceo' && s.startup) { s.lastStartup = s.startup; s.startup = null; }
-  if (s.mode === 'employed' || s.mode === 'leave') { s.company = null; s.salary = 0; }
-  s.mode = 'jobless';
-  s.joblessMonths = 0; s.jobDeadline = 9999; s.job07Asked = true; s.flags.lateFail = false;
-  s.stats.health = Math.max(s.stats.health, 35); s.healthZero = 0;
-  s.stats.mental = Math.max(s.stats.mental, 35); s.burnout = Math.min(s.burnout, 40);
-  if (s.debt > 0 && s.debtDue !== null && s.t >= s.debtDue) personalRecovery(s);
-  sanitizeFocus(s);
-  log(s, 'refactor', `${s.age}세, 다시 시작한다. 60세가 되면 은퇴한다`);
-  return true;
-}
-
-// 여생 중 파산 조건: 게임을 끝내지 않고 개인회생으로 빚을 정리한다
-function personalRecovery(s) {
-  s.debt = 0; s.debtDue = null;
-  s.assets = Math.min(s.assets, 0);
-  log(s, 'revert', '빚을 감당할 수 없어 개인회생을 신청했다. 빚은 정리됐지만 남은 것도 없다', applyEffects(s, { mental: -15 }));
 }
 
 // ───────────── 이벤트 처리 ─────────────
@@ -729,8 +657,7 @@ function G(s) {
     startApply: (opts) => { if (s.mode !== 'ceo') s.queue.unshift({ kind: 'apply', opts }); },
     setJobless: (reason) => setJobless(s, reason),
     leave: (m) => doLeave(s, m),
-    // force: 플레이어가 직접 고른 엔딩은 엔딩 뒤 이어 사는 중에도 게임을 끝낸다
-    end: (id, force = false) => end(s, id, force),
+    end: (id) => end(s, id),
     found: (opts) => s.queue.unshift({ kind: 'found', opts }),
     salaryPct: (p) => { s.salary = Math.round(s.salary * (1 + damp(s, p) / 100)); s.maxSalary = Math.max(s.maxSalary, s.salary); },
     goAbroad: () => goAbroad(s),
@@ -772,9 +699,7 @@ function ctx(s) {
     quitCompany: (reason) => quitCompany(s, reason, 'refactor'),
     companyName: () => companyName(s),
     toJobless: () => toJobless(s),
-    finalEnd: (id) => end(s, id, true),
-    // force: 플레이어가 직접 고른 엔딩은 엔딩 뒤 이어 사는 중에도 게임을 끝낸다
-    end: (id, force = false) => end(s, id, force),
+    end: (id) => end(s, id),
   };
 }
 
@@ -1206,9 +1131,7 @@ export function buildResult(s) {
     personality: PERSONALITIES.find((x) => x.id === s.personality).name,
     family: FAMILIES.find((x) => x.id === s.family).name,
     ending: s.ending,
-    endingName: s.ext ? `${s.ext.fromName} → ${ENDINGS[s.ending].name}` : ENDINGS[s.ending].name,
-    firstEnding: s.ext ? s.ext.fromName : null,
-    diedAt: s.ending === 'end_death' ? s.age : null,
+    endingName: ENDINGS[s.ending].name,
     endingLog: ENDINGS[s.ending].log,
     lastTitle: s.lastTitle,
     maxSalary: s.maxSalary,
