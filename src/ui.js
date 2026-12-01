@@ -207,6 +207,7 @@ function showGame() {
     </section>
     <aside class="panel right" id="right"></aside>
   </div>`;
+  for (const id of SCROLLERS) document.getElementById(id).addEventListener('scroll', updateFades, { passive: true });
   render();
   if (S.ending) { finish(); return; }
   if (S.pending) openPending();
@@ -225,7 +226,19 @@ function render() {
   const low = Math.min(S.stats.mental, S.stats.health);
   FX.danger(S.ending ? 0 : low < 15 ? 2 : low < 28 ? 1 : 0);
   achCheck(S);
+  updateFades();
 }
+
+// 스크롤바를 숨긴 대신, 아래에 내용이 더 남아 있으면 패널 아래쪽을 살짝 흐리게 해서 알려 준다
+const SCROLLERS = ['left', 'log', 'pane', 'right'];
+function updateFades() {
+  for (const id of SCROLLERS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.classList.toggle('more-below', el.scrollTop + el.clientHeight < el.scrollHeight - 4);
+  }
+}
+window.addEventListener('resize', updateFades);
 
 // 대표일 때만 회사 경영·회사 자산 탭이 생긴다
 function renderTabs() {
