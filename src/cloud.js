@@ -111,11 +111,14 @@ export const HALL_SORTS = {
 export async function submitHall(r) {
   await initCloud();
   if (!client) return { error: { message: '서버에 연결할 수 없습니다' } };
+  // 서버는 상한 없이 음수만 막는다(hof_ranges). 숫자가 깨지는 경우(무한대·NaN·안전한 정수 범위 밖)만 막는다
+  const M = Number.MAX_SAFE_INTEGER;
+  const fit = (v, lo) => Math.min(M, Math.max(lo, Math.round(Number.isFinite(+v) ? +v : v > 0 ? M : 0)));
   const row = {
     name: String(r.name).slice(0, 20),
     origin: r.origin, field: r.field, ending: r.ending, ending_name: r.endingName, title: r.title,
-    max_salary: Math.round(r.maxSalary || 0), net_worth: Math.round(r.netWorth || 0), commits: Math.round(r.commits || 0),
-    end_age: r.age, max_valuation: Math.round(Math.max(0, ...(r.startups || []).map((x) => x.maxValuation || 0))),
+    max_salary: fit(r.maxSalary, 0), net_worth: fit(r.netWorth, -M), commits: Math.min(2147483647, fit(r.commits, 0)),
+    end_age: r.age, max_valuation: fit(Math.max(0, ...(r.startups || []).map((x) => x.maxValuation || 0)), 0),
     result: r,
   };
   if (user) row.user_id = user.id;

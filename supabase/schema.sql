@@ -47,12 +47,8 @@ create table if not exists public.hall_of_fame (
   result jsonb not null,
   created_at timestamptz not null default now(),
   constraint hof_name check (char_length(name) between 1 and 20),
-  constraint hof_ranges check (
-    max_salary between 0 and 10000000
-    and net_worth between -1000000000 and 100000000000
-    and commits between 0 and 10000000
-    and max_valuation between 0 and 100000000000
-  ),
+  -- 상한 없이 음수만 막는다 (2026-12: 큰 기업가치·연봉 기록도 등록되게 상한을 풀었다)
+  constraint hof_ranges check (max_salary >= 0 and commits >= 0 and max_valuation >= 0),
   constraint hof_size check (octet_length(result::text) < 20000)
 );
 
