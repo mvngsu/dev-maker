@@ -36,7 +36,12 @@ export function won(v) {
   const neg = v < 0;
   let n = Math.round(Math.abs(v));
   let out;
-  if (n >= 100000000) {
+  if (n >= 1000000000000) {
+    // 1경 = 1조 만원. 경 단위에서는 억 아래를 생략한다
+    const gyeong = Math.floor(n / 1000000000000);
+    const jo = Math.floor((n % 1000000000000) / 100000000);
+    out = jo ? `${gyeong.toLocaleString()}경 ${jo.toLocaleString()}조` : `${gyeong.toLocaleString()}경`;
+  } else if (n >= 100000000) {
     // 1조 = 1억 만원. 조 단위에서는 만 단위를 생략한다
     const jo = Math.floor(n / 100000000);
     const eok = Math.floor((n % 100000000) / 10000);

@@ -379,11 +379,11 @@ function renderLeft() {
       <div class="kv"><span>월 소진액</span><b>${won(burnOf(S))}</b></div>
       <div class="kv"><span>월 매출</span><b>${won(rev)}</b></div>
       <div class="kv"><span>런웨이</span><b class="${rw < 6 ? 'blink' : ''}">${rw === Infinity ? '흑자 ∞' : `${rw.toFixed(1)}개월`}</b></div>
-      ${statBar('product', '제품 완성도', U.product, 'skill')}
+      ${statBar('product', `제품 완성도 · v${U.version || 1}`, U.product, 'skill')}
       <div class="kv"><span>사용자</span><b>${U.users.toLocaleString()}명</b></div>
       <div class="kv"><span>팀원</span><b>${U.team}명</b></div>
       <div class="kv"><span>내 지분</span><b>${(U.equity * 100).toFixed(1)}%</b></div>
-      <div class="kv"><span>기업가치 (추정)</span><b>${U.stage >= 1 ? won(E.CO.estValue(S)) : '-'}</b></div>
+      ${U.listed && U.stock ? `<div class="kv"><span>주가</span><b>${U.stock.price.toLocaleString()}원 <small class="${U.stock.price >= U.stock.ipoPrice ? 'okc' : 'neg'}">(공모가 대비 ${U.stock.price >= U.stock.ipoPrice ? '+' : ''}${((U.stock.price / U.stock.ipoPrice - 1) * 100).toFixed(0)}%)</small></b></div><div class="kv"><span>시가총액</span><b>${won(E.CO.estValue(S))}</b></div>` : `<div class="kv"><span>기업가치 (추정)</span><b>${U.stage >= 1 ? won(E.CO.estValue(S)) : '-'}</b></div>`}
       <button class="btn primary hq-open" data-hq="dash" style="width:100%;margin-top:8px">🏢 회사 경영실 열기</button>
     </div>`;
   }

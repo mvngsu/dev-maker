@@ -4,6 +4,7 @@ import { won } from './rules.js';
 import { CEO_FOCUS_MAX } from './data/config.js';
 import { stageName, runway, burnOf, revenueOf, sectorOf } from './startup.js';
 import { costsOf } from './core.js';
+import * as SK from './stock.js';
 
 const CO = E.CO;
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -33,7 +34,7 @@ export function hqHTML(S, tab, fxText) {
   const head = `<div class="hq-head">
     <span class="hq-logo">${esc(U.logo || '🚀')}</span>
     <div class="hq-name"><b>${esc(U.name)}</b><button class="mini" id="hqren">이름·로고 변경</button>
-      <small>${esc(sectorOf(U).name)} · ${stageName(U)} · 팀 ${U.team}명 · 사용자 ${U.users.toLocaleString()}명</small></div>
+      <small>${esc(sectorOf(U).name)} · ${stageName(U)} · 제품 v${U.version || 1} · 팀 ${U.team}명 · 사용자 ${U.users.toLocaleString()}명</small></div>
     <span class="spacer"></span>
     <div class="hq-kpi"><span>월 매출</span><b>${won(rev)}</b></div>
     <div class="hq-kpi"><span>월 순이익</span><b class="${rev - burn >= 0 ? 'pos' : 'neg'}">${rev - burn >= 0 ? '+' : ''}${won(rev - burn)}</b></div>
@@ -41,15 +42,64 @@ export function hqHTML(S, tab, fxText) {
     <button class="btn" id="hqx">닫고 계속 ▸</button>
   </div>
   <div class="hq-rename" id="hqrn" hidden><input class="text-input big" id="hqn" maxlength="14" value="${esc(U.name)}" /><div class="logo-pick">${LOGOS.map((l) => `<button data-lg="${l}" class="${U.logo === l ? 'on' : ''}">${l}</button>`).join('')}</div><button class="btn primary" id="hqsave">저장</button></div>
-  <div class="hq-tabs">${HQ_TABS.map(([id, l]) => `<button data-hqt="${id}" class="${tab === id ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  <div class="hq-tabs">${(SK.isListed(U) ? [...HQ_TABS, ['stock', '📈 주식']] : HQ_TABS).map(([id, l]) => `<button data-hqt="${id}" class="${tab === id ? 'on' : ''}">${l}</button>`).join('')}</div>`;
   let body = '';
   if (tab === 'dash') body = financeTabHTML(S);
   else if (tab === 'strategy') body = strategyHTML(S, fxText);
   else if (tab === 'people') body = peopleHTML(S);
   else if (tab === 'ops') body = `<div class="cm">${policyCard(S)}${projectCard(S)}</div>`;
+  else if (tab === 'stock' && SK.isListed(U)) body = stockHTML(S);
   else body = `<div class="cm">${fundsCard(S)}</div>`;
   return `${head}<div class="hq-body">${body}</div>`;
 }
+
+// ───────────── 주식 (상장사) ─────────────
+const pct = (d) => `${d >= 0 ? '+' : ''}${(d * 100).toFixed(1)}%`;
+function stockHTML(S) {
+  const C = U(S);
+  const K = C.stock;
+  const cap = SK.marketCap(C);
+  const prev = K.hist.length > 1 ? K.hist[K.hist.length - 2].p : K.price;
+  const dM = K.price / prev - 1;
+  const dI = K.price / K.ipoPrice - 1;
+  const mine = Math.round(cap * C.equity);
+  const H = K.hist.slice(-60).map((h) => ({ t: h.t, p: h.p, ipo: K.ipoPrice }));
+  const chart = H.length >= 2 ? lineChart('c-stock', '주가 (원)', H, [{ name: '주가', key: 'p', color: C_BLUE, unit: '원' }, { name: '공모가', key: 'ipo', color: '#8b949e', unit: '원' }]) : '<div class="faint" style="padding:8px 0">한 달이 지나면 주가 그래프가 그려진다.</div>';
+  const sellBtns = SK.SELL_STEPS.map((pp) => {
+    const st = SK.sellStatus(S, pp);
+    return `<button class="btn" data-stk="sell:${pp}" ${st.can ? '' : 'disabled'}>💸 지분 ${(pp * 100).toFixed(0)}%p 매각 <small>${st.can ? `세후 약 ${won(SK.sellProceeds(C, pp))} · 주가 약 -${(pp * 150 + 1).toFixed(1)}%` : esc(st.why)}</small></button>`;
+  }).join('');
+  const buyBtns = SK.BUYBACK_STEPS.map((f) => {
+    const amt = SK.buybackAmount(C, f);
+    return `<button class="btn" data-stk="buy:${f}" ${amt >= 100 ? '' : 'disabled'}>🔁 자사주 매입 ${f * 100}% <small>${amt >= 100 ? `회사 현금 ${won(amt)} · 주가↑ 내 지분↑` : '회사 현금이 부족하다'}</small></button>`;
+  }).join('');
+  return `<div class="cm">
+    <section class="cm-card wide">
+      <h4>${esc(C.name)} 주가 <span class="faint">공모가 ${K.ipoPrice.toLocaleString()}원 · 상장 ${s2(S, K.ipoT)}</span></h4>
+      <div class="stk-head">
+        <div class="stk-price"><b>${K.price.toLocaleString()}<small>원</small></b><span class="${dM >= 0 ? 'pos' : 'neg'}">지난달 대비 ${pct(dM)}</span><span class="${dI >= 0 ? 'pos' : 'neg'}">공모가 대비 ${pct(dI)}</span></div>
+        <div class="kv"><span>시가총액</span><b>${won(cap)}</b></div>
+        <div class="kv"><span>발행주식</span><b>${K.shares.toLocaleString()}주</b></div>
+        <div class="kv"><span>내 지분</span><b>${(C.equity * 100).toFixed(1)}% · ${won(mine)}</b></div>
+        <div class="kv"><span>최고가</span><b>${K.peak.toLocaleString()}원</b></div>
+      </div>
+      ${chart}
+      <div class="cm-desc">주가는 매달 실적(매출로 본 적정 가치) 쪽으로 서서히 끌려가고, 시장 분위기와 운에 따라 출렁인다. 한 달에 ±30%가 상·하한가. 분기마다 실적 발표가 있다. 경영 방침에서 '투자 유치'를 고르면 IR 활동으로 주가를 받친다.</div>
+    </section>
+    <section class="cm-card">
+      <h4>내 지분 매각 (블록딜)</h4>
+      <div class="cm-actions">${sellBtns}</div>
+      <div class="cm-desc">시가보다 3% 싸게 넘기고 세금 ${Math.round(SK.SELL_TAX * 100)}%를 뗀 돈이 개인 자산으로 들어온다. 대표가 파는 물량에 시장이 놀라 주가가 떨어진다. 상장 뒤 ${SK.LOCKUP_MONTHS}개월은 보호예수, 판 뒤 ${SK.SELL_GAP}개월은 다시 팔 수 없다.</div>
+    </section>
+    <section class="cm-card">
+      <h4>자사주 매입</h4>
+      <div class="kv"><span>회사 현금</span><b class="${C.cash < 0 ? 'neg' : ''}">${won(C.cash)}</b></div>
+      <div class="cm-actions">${buyBtns}</div>
+      <div class="cm-desc">회사 현금으로 주식을 사서 소각한다. 발행주식이 줄어 내 지분율이 오르고, 주가도 오른다. 대신 회사 현금(런웨이)이 준다.</div>
+    </section>
+  </div>`;
+}
+const s2 = (S, t) => E.dateStr(S, t);
 
 function strategyHTML(S, fxText) {
   const opts = E.focusOptions(S).filter((f) => !E.PERSONAL_FOCUS.includes(f.id));
@@ -62,7 +112,8 @@ function strategyHTML(S, fxText) {
   <section class="cm-card">
     <h4>회사 상태</h4>
     ${meter('팀 사기', U(S).morale, U(S).morale < 40 ? 'low' : '')}
-    ${meter('제품 완성도', U(S).product)}
+    ${meter(`제품 완성도 · v${U(S).version || 1}`, U(S).product)}
+    <div class="cm-desc" style="margin:-4px 0 8px">100이 되면 메이저 업데이트(v${(U(S).version || 1) + 1}.0) 출시 — 객단가 +15%, 사용자 증가 +10% 영구${(U(S).version || 1) > 1 ? ` · 지금 사용자 기대치로 매달 완성도 -${Math.min(1.5, 0.3 * ((U(S).version || 1) - 1)).toFixed(1)}` : ''}</div>
     <div class="kv"><span>내 지분</span><b>${(U(S).equity * 100).toFixed(1)}%</b></div>
     <div class="kv"><span>기업가치 (추정)</span><b>${won(CO.estValue(S))}</b></div>
     <div class="kv"><span>최고 기업가치 (기록)</span><b>${won(S.record.maxValuation || 0)}</b></div>
@@ -245,6 +296,13 @@ export function bindHQ(root, S, after) {
   }
   root.querySelectorAll('[data-hire]').forEach((b) => { b.onclick = () => { if (CO.hireCand(S, b.dataset.hire)) after('🎉 새 팀원 합류!', 'good'); }; });
   root.querySelectorAll('[data-fire]').forEach((b) => { b.onclick = () => { if (confirm('정말 내보낼까? (위로금 1,500만, 팀 사기 크게↓)') && CO.fire(S, b.dataset.fire)) after('', 'bad'); }; });
+  root.querySelectorAll('[data-stk]').forEach((b) => {
+    b.onclick = () => {
+      const [kind, v] = b.dataset.stk.split(':');
+      if (kind === 'sell') { if (confirm(`보유 지분 ${(+v * 100).toFixed(0)}%p를 팔까? 주가가 떨어진다.`) && SK.sellShares(S, +v)) after('💸 지분 매각 대금 입금', 'money'); }
+      else if (kind === 'buy') { if (SK.buyback(S, SK.buybackAmount(U(S), +v))) after('🔁 자사주 매입', 'good'); }
+    };
+  });
   root.querySelectorAll('[data-mass]').forEach((b) => { b.onclick = () => { const n = +b.dataset.mass; if (CO.massHire(S, n)) after(`📢 ${n}명 합류!`, 'good'); }; });
   root.querySelectorAll('[data-act]').forEach((b) => {
     b.onclick = () => {
@@ -265,6 +323,8 @@ function meter(label, v, cls = '') {
 const short = (v) => {
   const a = Math.abs(v);
   const sign = v < 0 ? '-' : '';
+  if (a >= 1e12) return `${sign}${(a / 1e12).toFixed(a >= 1e13 ? 0 : 1)}경`;
+  if (a >= 1e8) return `${sign}${(a / 1e8).toFixed(a >= 1e9 ? 0 : 1)}조`;
   if (a >= 10000) return `${sign}${(a / 10000).toFixed(a >= 100000 ? 0 : 1)}억`;
   return `${sign}${Math.round(a).toLocaleString()}만`;
 };
@@ -330,7 +390,8 @@ function frame(id, title, H, lo, hi, ticks, legend, body, data) {
   const y = (v) => PT + ((hi - v) / (hi - lo || 1)) * (HT - PT - PB);
   // 축 단위: 사용자 차트는 명, 나머지는 돈
   const people = data.json && data.json.series && data.json.series[0] && data.json.series[0].unit === '명';
-  const fmt = people ? (v) => (Math.abs(v) >= 10000 ? `${(v / 10000).toFixed(Math.abs(v) >= 100000 ? 0 : 1)}만` : Math.round(v).toLocaleString()) : short;
+  const unitW = data.json && data.json.series && data.json.series[0] && data.json.series[0].unit === '원';
+  const fmt = people || unitW ? (v) => (Math.abs(v) >= 10000 ? `${(v / 10000).toFixed(Math.abs(v) >= 100000 ? 0 : 1)}만` : Math.round(v).toLocaleString()) : short;
   const grid = ticks.map((v) => `<line x1="${PL}" x2="${W - PR}" y1="${y(v)}" y2="${y(v)}" class="g ${v === 0 ? 'zero' : ''}"/><text x="${PL - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${fmt(v)}</text>`).join('');
   const xl = `<text x="${PL}" y="${HT - 6}" class="ax">${data.first}</text><text x="${W - PR}" y="${HT - 6}" class="ax" text-anchor="end">${data.last}</text>`;
   return `<figure class="chart" data-chart="${id}" data-n="${n}">
@@ -404,7 +465,7 @@ export function bindCharts(root, S) {
       const cx = data.kind === 'bar' ? PL + (i + 0.5) * ((W - PL - PR) / n) : PL + (i / Math.max(1, n - 1)) * (W - PL - PR);
       cross.setAttribute('x1', cx); cross.setAttribute('x2', cx); cross.setAttribute('visibility', 'visible');
       const row = data.rows[i];
-      tip.innerHTML = `<div class="tip-d">${E.dateStr(S, row.d)}</div>${data.series.map((s, k) => `<div><i style="background:${data.kind === 'bar' ? (row.v[k] >= 0 ? C_BLUE : C_RED) : s.color}"></i>${s.name}<b>${s.unit === '명' ? `${row.v[k].toLocaleString()}명` : won(row.v[k])}</b></div>`).join('')}`;
+      tip.innerHTML = `<div class="tip-d">${E.dateStr(S, row.d)}</div>${data.series.map((s, k) => `<div><i style="background:${data.kind === 'bar' ? (row.v[k] >= 0 ? C_BLUE : C_RED) : s.color}"></i>${s.name}<b>${s.unit === '명' ? `${row.v[k].toLocaleString()}명` : s.unit === '원' ? `${Math.round(row.v[k]).toLocaleString()}원` : won(row.v[k])}</b></div>`).join('')}`;
       tip.hidden = false;
       const rect = svg.getBoundingClientRect();
       const left = (cx / W) * rect.width;

@@ -14,6 +14,8 @@ import * as SC from './school.js';
 import * as CO from './company.js';
 import * as HL from './health.js';
 import { HEALTH_EVENTS } from './data/health.js';
+import { STOCK_EVENTS } from './data/stock.js';
+import * as SK from './stock.js';
 import { DEV_EVENTS } from './data/devlife.js';
 import { devScene, SNIPPETS } from './data/snippets.js';
 const DEV_BY_ID = Object.fromEntries(DEV_EVENTS.map((e) => [e.id, e]));
@@ -29,7 +31,7 @@ import { statCheck, clampP, clamp, rand, randInt, pick, chance, weighted, won, h
 // 연봉이 높을수록 인상률이 줄어든다 (1억 언저리부터 체감)
 export const damp = (s, pct) => pct * clamp(1.3 - s.salary / 14000, 0.05, 1);
 
-const ALL_EVENTS = [...EVENTS, ...SCHOOL_EVENTS, ...LIFE_EVENTS, ...SPOTLIGHT_EVENTS, ...CEREMONY_EVENTS, ...HEALTH_EVENTS];
+const ALL_EVENTS = [...EVENTS, ...SCHOOL_EVENTS, ...LIFE_EVENTS, ...SPOTLIGHT_EVENTS, ...CEREMONY_EVENTS, ...HEALTH_EVENTS, ...STOCK_EVENTS];
 export const EV = Object.fromEntries(ALL_EVENTS.map((e) => [e.id, e]));
 export const typeOf = (id) => COMPANY_TYPES.find((x) => x.id === id);
 const W = (e, s) => (typeof e.weight === 'function' ? e.weight(s) : e.weight || 0);
@@ -491,6 +493,8 @@ function checkEndings(s) {
 }
 
 function finalJudge(s) {
+  // 상장사 대표로 정년을 맞으면 상장사 대표 엔딩
+  if (s.mode === 'ceo' && SK.isListed(s.startup)) return end(s, 'end_ipo');
   if (s.startupCount >= 3) return end(s, 'end_serial');
   if (s.record.reachedCTO) return end(s, 'end_cto');
   if (s.flags.abroad) return end(s, 'end_global');
@@ -648,6 +652,7 @@ function G(s) {
   };
   return {
     treatDz: (how) => HL.treat(s, how),
+    stockMove: (p) => SK.movePrice(s, p),
     addMod: (k, v, m, o) => addMod(s, k, v, m, o),
     flag: (k, v = true) => { s.flags[k] = v; },
     count: (k, n = 1) => { s.counters[k] = (s.counters[k] || 0) + n; },

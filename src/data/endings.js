@@ -1,7 +1,7 @@
 // 엔딩과 칭호. 위쪽일수록 우선.
 
 export const ENDINGS = {
-  end_ipo: { name: '상장', tag: 'release', log: 'v1.0.0 — 회사가 상장했다. 종 치는 손이 떨렸다' },
+  end_ipo: { name: '상장사 대표', tag: 'release', log: '상장사 대표로 커리어를 마쳤다. 종을 치던 날이 엊그제 같다' },
   end_exit: { name: '엑싯', tag: 'release', log: '회사를 매각했다. 지분만큼 통장에 숫자가 찍혔다' },
   end_serial: { name: '연쇄 창업가', tag: 'feat', log: '망하고 또 차렸다. 그게 내 커리어였다' },
   end_fire: { name: '조기 은퇴', tag: 'chore', log: '노트북을 덮었다. 다시는 알림을 켜지 않았다' },

@@ -1,8 +1,9 @@
 // 대표 모드: 회사 지표 계산과 창업 관련 행동
 import { SECTORS, STARTUP_STAGES, ROUND_NAMES, ROUND_MIN_VAL, ROUND_DILUTION, ROUND_REV_TARGET, ROUND_USER_TARGET, ROUND_MAX_VAL, ROUND_GAP, REV_VALUE_K } from './data/config.js';
-import { gain, log, queue, schedule, addMod, modMult, revenueOf, burnOf, runway, applyEffects, ensureCompany, focusGain, genPerson, ROLES } from './core.js';
+import { gain, log, queue, schedule, addMod, modMult, revenueOf, burnOf, runway, applyEffects, ensureCompany, focusGain, genPerson, ROLES, productHard, quality } from './core.js';
 import { companyMonth, companyRecord, prodMult, priceGrowth, estValue, pctPay, capacityOf } from './company.js';
 import { rand, randInt, chance, clamp, clampP, won, pick } from './rules.js';
+import { listCompany, stockMonth, isListed } from './stock.js';
 
 export const sectorOf = (S) => SECTORS.find((x) => x.id === S.sector);
 
@@ -114,17 +115,21 @@ export function startupMonth(s, ctx) {
   gain(s, 'mental', -0.5); gain(s, 'health', -0.4); gain(s, 'skill', 0.2);
 
   const pb = S.product;
-  S.product = clamp(S.product + prodGain, 0, 100);
+  // 버전이 높을수록 사용자 기대치가 높아져 완성도가 조금씩 깎인다 (v2 -0.3, v3 -0.6 … 최대 -1.5)
+  const expect = Math.min(1.5, 0.3 * (S.version - 1));
+  S.product = clamp(S.product + (prodGain > 0 ? prodGain / productHard(S) : prodGain) - expect, 0, 100);
   if (f('product') && S.product > pb) ((s.focusFx ??= {}).product ??= {}).product = S.product - pb;
+  // 완성도 100: 메이저 업데이트 출시 → 버전이 오르고(영구 효과) 완성도는 30부터 다시 쌓는다
+  if (S.product >= 100 && S.stage >= 1) majorRelease(s);
 
   // 사용자
   if (S.stage >= 1) {
-    let g = sec.growth * (0.4 + S.product / 80) * userMult * modMult(s, 'userGrowth');
+    let g = sec.growth * (0.4 + quality(S) / 80) * versionGrowth(S) * userMult * modMult(s, 'userGrowth');
     g *= s.market === 'boom' ? 1.1 : s.market === 'freeze' ? 0.9 : 1;
     if (s.market === 'ai' && S.sector === 'ai') g *= 1.2;
     g *= S.sector === 'game' ? rand(0.1, 2.2) : rand(0.4, 1.6);
     const seed = 3 + (f('sales') ? 15 : 0) + (f('marketing') ? 40 : 0);
-    const churn = S.users * (S.product < 40 ? (40 - S.product) / 400 : 0.01) * modMult(s, 'churn') * (f('quality') ? 0.6 : 1);
+    const churn = S.users * (quality(S) < 40 ? (40 - quality(S)) / 400 : 0.01) * modMult(s, 'churn') * (f('quality') ? 0.6 : 1);
     let cap = sec.cap * S.capMult;
     if (S.sector === 'game' && !S.launched) cap = 2000;
     // 팀·시장이 감당할 수 있는 만큼만 스스로 큰다.
@@ -172,7 +177,8 @@ export function startupMonth(s, ctx) {
   if (S.sector === 'game' && !S.launched && S.product >= 50 && !s.queue.some((q) => q.id === 'st_launch')) queue(s, 'st_launch');
 
   // 대표 집중 이벤트
-  if (f('invest') && chance(0.3)) {
+  // 상장 뒤에는 투자 라운드 대신 주식 시장 (투자 유치 방침은 IR 활동이 되어 주가를 받친다)
+  if (f('invest') && chance(0.3) && !isListed(S)) {
     if (S.rounds < ROUND_NAMES.length && s.t - (S.lastRoundT ?? -99) >= ROUND_GAP) {
       s.tmp.roundName = ROUND_NAMES[S.rounds];
       queue(s, 'st_pitch');
@@ -182,6 +188,7 @@ export function startupMonth(s, ctx) {
 
   // 현금 바닥
   if (S.cash <= 0) queue(s, 'st_07');
+  stockMonth(s);
   companyRecord(s);
   S.valuation = Math.max(S.valuation, 0);
 
@@ -343,17 +350,17 @@ export function ipo(s, ctx) {
   const rev = revenueOf(s);
   const p = rev >= 150000 ? 0.45 : rev >= 80000 ? 0.25 : 0.1;
   if (Math.random() < p) {
+    // 상장해도 게임은 이어진다: 주식 시장이 열리고 기업가치는 매달 주가로 정해진다 (stock.js)
     const val = Math.round(Math.max(S.valuation * 1.3, rev * 12 * sectorOf(S).valueMult * REV_VALUE_K * 1.5));
-    const mine = Math.round(val * S.equity);
-    S.valuation = val;
-    s.assets += Math.round(mine * 0.2);
+    const L = listCompany(s, val);
+    s.tmp.ipo = L;
     const rec = s.record.startups[s.record.startups.length - 1];
-    if (rec) { rec.exit = mine; rec.maxValuation = Math.max(rec.maxValuation, val); }
-    s.record.maxValuation = Math.max(s.record.maxValuation, val);
-    s.record.exitAmount = Math.max(s.record.exitAmount, mine);
-    log(s, 'release', `상장 승인! 시가총액 ${won(val)}, 내 지분 가치 ${won(mine)}`);
-    S.listed = true;
-    ctx.end('end_ipo');
+    if (rec) { rec.ipo = true; rec.maxValuation = Math.max(rec.maxValuation, S.valuation); }
+    s.record.maxValuation = Math.max(s.record.maxValuation, S.valuation);
+    s.record.ipo = true;
+    log(s, 'release', `🔔 상장 승인! 수요예측 경쟁률 ${L.ratio.toLocaleString()}:1, 공모가 ${L.ipoPrice.toLocaleString()}원 — 구주 매출로 세후 ${won(L.cash)} 입금, 내 지분 ${(S.equity * 100).toFixed(1)}%`);
+    log(s, L.pop >= 0 ? 'release' : 'revert', `상장 첫날 ${L.ttasang ? '따상! ' : ''}종가 ${L.first.toLocaleString()}원 (공모가 대비 ${L.pop >= 0 ? '+' : ''}${Math.round(L.pop * 100)}%) — 시가총액 ${won(S.valuation)}`);
+    queue(s, 'sk_bell');
   } else {
     S.ipoAskT = s.t + 12;
     log(s, 'revert', '상장 심사에서 미승인 통보를 받았다', applyEffects(s, { mental: -15 }));
@@ -365,6 +372,16 @@ export function canAskIpo(s) {
   const S = s.startup;
   return !!S && !S.listed && S.stage >= 5 && S.rounds >= 4 && revenueOf(s) >= 120000 && !s.mods.some((m) => m.tag === 'ipoPrep' && m.until > s.t) &&
     s.t - (S.ipoAskT ?? -99) >= 24 && !s.queue.some((q) => q.id === 'st_19' || q.id === 'st_ipo');
+}
+
+// 제품 버전: 메이저 업데이트마다 객단가 +15%(core.js revenueOf), 사용자 증가 +10%
+export const versionGrowth = (S) => 1 + 0.1 * ((S.version || 1) - 1);
+export function majorRelease(s) {
+  const S = s.startup;
+  S.version = (S.version || 1) + 1;
+  S.product = 30;
+  log(s, 'release', `🚀 ${S.name} v${S.version}.0 출시 — 메이저 업데이트 (객단가 +15%, 사용자 증가 +10% 영구). 완성도는 30부터 다시 쌓는다`);
+  queue(s, 'st_major');
 }
 
 export function stageName(S) {

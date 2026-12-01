@@ -1,8 +1,9 @@
 // 창업 회사 경영: 유저가 직접 고르는 정책·가격·프로젝트·조직·자금, 매달 재무 기록
 import { POLICY, PRICE, PROJECTS, HIRE_COST, SEVERANCE, LOAN_UNIT, EXPAND_MAX } from './data/company.js';
-import { log, applyEffects, revenueOf, costsOf, burnOf, ensureCompany, genPerson, syncStaff, ROLES, schedule } from './core.js';
+import { log, applyEffects, revenueOf, costsOf, burnOf, ensureCompany, genPerson, syncStaff, ROLES, schedule, productHard } from './core.js';
 import { won, clamp, clampP, rand } from './rules.js';
 import { SECTORS, REV_VALUE_K } from './data/config.js';
+import { isListed, marketCap } from './stock.js';
 
 export { POLICY, PRICE, PROJECTS, EXPAND_MAX, ensureCompany, ROLES };
 // 다음에 할 수 있는 시장 확장 단계 (다 끝났으면 null)
@@ -84,17 +85,17 @@ function finishProject(s, p) {
   const ok = Math.random() < projectChance(s, P);
   const k = ok ? 1 : 0.3;
   let msg = '';
-  if (p.id === 'feature') { S.product = clamp(S.product + 12 * k, 0, 100); msg = '새 기능 출시'; }
-  if (p.id === 'refactor') { S.product = clamp(S.product + 5 * k, 0, 100); S.morale = clamp(S.morale + 5 * k, 0, 100); msg = '코드베이스가 가벼워졌다'; }
+  if (p.id === 'feature') { S.product = clamp(S.product + (12 * k) / productHard(S), 0, 100); msg = '새 기능 출시'; }
+  if (p.id === 'refactor') { S.product = clamp(S.product + (5 * k) / productHard(S), 0, 100); S.morale = clamp(S.morale + 5 * k, 0, 100); msg = '코드베이스가 가벼워졌다'; }
   if (p.id === 'campaign') { S.users = Math.round(S.users * (1 + 0.3 * k) + 2000 * k); msg = '캠페인 집행'; }
   if (p.id === 'enterprise') { if (ok) { S.contractRev += 800; S.contractCount = (S.contractCount || 0) + 1; } msg = ok ? '기업 고객과 연간 계약 체결 (월 +800만)' : '영업은 했지만 계약은 다음으로'; }
   if (p.id === 'paywall') { S.arpuMult *= 1 + 0.2 * k; msg = '유료 플랜 개편'; }
-  if (p.id === 'aifeat') { S.product = clamp(S.product + 8 * k, 0, 100); S.aiBoost += 0.2 * k; msg = 'AI 기능 탑재'; }
+  if (p.id === 'aifeat') { S.product = clamp(S.product + (8 * k) / productHard(S), 0, 100); S.aiBoost += 0.2 * k; msg = 'AI 기능 탑재'; }
   // 시장 확장: 성공하면 시장 한도가 곱으로 늘고 다음 단계가 열린다 (실패하면 같은 단계에 다시 도전)
   if (P.cap && ok) { S.expandLv += 1; S.capMult *= P.cap; }
   if (p.id === 'adjacent') msg = ok ? '옆 업종 고객까지 품었다' : '인접 업종에서는 아직 낯선 이름이다';
   if (p.id === 'segment') msg = ok ? '새로운 고객층이 생겼다' : '새 고객층의 반응이 미지근했다';
-  if (p.id === 'platform') { if (ok) S.product = clamp(S.product + 4, 0, 100); msg = ok ? '외부 개발자들이 우리 위에 서비스를 만들기 시작했다' : 'API를 열었지만 쓰는 곳이 별로 없다'; }
+  if (p.id === 'platform') { if (ok) S.product = clamp(S.product + 4 / productHard(S), 0, 100); msg = ok ? '외부 개발자들이 우리 위에 서비스를 만들기 시작했다' : 'API를 열었지만 쓰는 곳이 별로 없다'; }
   if (p.id === 'acquire') { if (ok) S.users = Math.round(S.users * 1.2); msg = ok ? '경쟁사를 인수해 고객을 흡수했다' : '인수 협상이 결렬됐다'; }
   if (p.id === 'global') { if (ok) S.users = Math.round(S.users * 1.3); msg = ok ? '해외 시장 진출 성공' : '해외 진출이 기대에 못 미쳤다'; }
   if (p.id === 'workshop') { S.morale = clamp(S.morale + 15, 0, 100); msg = '팀 워크숍으로 분위기가 살아났다'; }
@@ -293,6 +294,7 @@ export function hirePlan(s) {
 
 export function estValue(s) {
   const S = s.startup;
+  if (isListed(S)) return marketCap(S); // 상장사는 시가총액이 곧 기업가치
   const rev = revenueOf(s);
   return Math.round(Math.max(S.valuation, rev * 12 * sectorOf(S).valueMult * REV_VALUE_K * (1 + S.aiBoost)));
 }

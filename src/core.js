@@ -266,6 +266,12 @@ export function schedule(s, id, months) {
 }
 
 // ───── 창업 지표 계산 ─────
+// 버전이 높을수록 완성도를 올리기 어렵다 (올라가는 양 ÷ 버전^1.5)
+// 사용자가 느끼는 품질: 메이저 업데이트(v2~) 뒤에는 이전 버전까지 쌓은 품질(70)이 깔려 있다.
+// 그래서 출시 직후 완성도가 30으로 내려가도 매출·이탈·성장은 떨어지지 않는다 (완성도는 다음 버전까지의 진행도)
+export const quality = (S) => ((S.version || 1) > 1 ? Math.max(70, S.product) : S.product);
+export const productHard = (S) => Math.pow((S && S.version) || 1, 1.5);
+
 export function ensureCompany(S) {
   if (!S) return S;
   S.policy ??= { work: 'normal', pay: 'market', welfare: 'basic', office: 'office' };
@@ -276,6 +282,7 @@ export function ensureCompany(S) {
   S.contractRev ??= 0;
   S.contractCount ??= 0;
   S.arpuMult ??= 1;
+  S.version ??= 1; // 제품 버전 (완성도 100마다 메이저 업데이트)
   S.capMult ??= 1;
   // 시장 확장 단계 (예전 저장: 끝낸 확장 개수, 그보다 전에는 해외 진출만 있었다)
   S.expandLv ??= S.expansions ? Object.keys(S.expansions).length : S.capMult > 1 ? 1 : 0;
@@ -292,7 +299,7 @@ export function revenueOf(s) {
   const S = ensureCompany(s.startup);
   if (!S) return 0;
   const sec = SECTORS.find((x) => x.id === S.sector);
-  const base = S.stage < 2 && S.users < 500 ? 0 : S.users * sec.arpu * PRICE[S.price].arpu * S.arpuMult * Math.min(1, S.product / 70);
+  const base = S.stage < 2 && S.users < 500 ? 0 : S.users * sec.arpu * PRICE[S.price].arpu * S.arpuMult * Math.min(1, quality(S) / 70) * (1 + 0.15 * ((S.version || 1) - 1));
   return Math.round(base + S.contractRev);
 }
 // 월 비용 내역

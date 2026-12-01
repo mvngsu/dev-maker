@@ -1086,6 +1086,17 @@ export const EVENTS = [
     ],
   },
   {
+    // 제품 완성도가 100에 닿으면 startup.js의 majorRelease가 넣는다
+    id: 'st_major', title: '메이저 업데이트', type: 'choice', tag: 'release', style: 'news', paper: '테크데일리', weight: 0, cond: ceo,
+    headline: (s) => `${su(s).name} v${su(s).version}.0 공개… "완전히 새로워졌다"`,
+    text: (s) => `완성도 100을 찍은 제품을 v${su(s).version}.0으로 내놓는다. 객단가 +15%, 사용자 증가 +10%가 영구로 붙는다. 대신 사용자 기대치도 높아져, 이제 매달 완성도가 ${Math.min(1.5, 0.3 * (su(s).version - 1)).toFixed(1)}씩 깎인다.`,
+    choices: [
+      { label: (s) => `대규모 런칭 행사를 연다 (${s.fmt(Math.max(500, Math.round(su(s).users * 0.002)))})`, show: (s) => su(s).cash > 0,
+        effects: { mental: 4, log: '런칭 행사가 화제가 됐다. 신규 가입이 몰렸다', run: (s, g) => { const S = su(s); S.cash -= Math.max(500, Math.round(S.users * 0.002)); S.users = Math.round(S.users * 1.12) + 1000; if (S.listed && S.stock) g.stockMove(0.06); } } },
+      { label: '조용히 배포하고 다음 버전을 준비한다', effects: { log: '조용히 배포했다. 팀은 벌써 다음 버전 이야기를 한다', run: (s) => { su(s).morale = Math.min(100, su(s).morale + 6); } } },
+    ],
+  },
+  {
     id: 'st_20', title: '폐업 후', type: 'auto', tag: 'revert', weight: 0,
     text: '사무실 열쇠를 반납했다. 남은 건 경험과 깃허브 저장소.',
     effects: {},

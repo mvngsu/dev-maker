@@ -14,6 +14,7 @@ export const HOMES = [
   { id: 'villa', name: '전세 투룸 빌라', kind: 'jeonse', cost: 28000, monthly: 20, loanRatio: 0.8, mental: 1.08, family: true, buffs: ['멘탈 회복 +8%', '신혼집으로 충분'], debuffs: ['보증금 2억 8천'] },
   { id: 'apt_s', name: '소형 아파트 (매매)', kind: 'own', cost: 50000, monthly: 25, loanRatio: 0.6, mental: 1.15, family: true, buffs: ['멘탈 회복 +15%', '집값 변동 (자산)', '주택담보대출 60%'], debuffs: ['대출 원리금 상환'] },
   { id: 'apt_l', name: '넓은 아파트 (매매)', kind: 'own', cost: 120000, monthly: 45, loanRatio: 0.5, mental: 1.22, family: true, buffs: ['멘탈 회복 +22%', '아이 키우기 좋다'], debuffs: ['대출 원리금 상환'] },
+  { id: 'penthouse', name: '한남동 펜트하우스 (매매)', kind: 'own', cost: 500000, monthly: 300, loanRatio: 0.4, mental: 1.35, family: true, buffs: ['멘탈 회복 +35%', '한강이 내려다보이는 테라스', '집값 변동 (자산)', '주택담보대출 40%'], debuffs: ['관리비 월 300만', '대출 원리금 상환'] },
 ];
 export const homeOf = (id) => HOMES.find((h) => h.id === id) || HOMES[0];
 
