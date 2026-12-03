@@ -413,14 +413,22 @@ function logLine(l, fresh) {
 function renderLog() {
   const el = document.getElementById('log');
   if (!el) return;
-  if (S.log.length === lastLogLen) return;
+  // 로그 배열은 600줄에서 잘리므로 길이 대신 지금까지 쌓인 줄 수(logN)로 새 줄을 판단한다
+  const total = logTotal();
+  if (total === lastLogLen) return;
   const freshFrom = lastLogLen;
   const view = S.log.slice(-400);
-  const offset = S.log.length - view.length;
+  const offset = total - view.length;
   el.innerHTML = view.map((l, i) => logLine(l, offset + i >= freshFrom && lastLogLen > 0)).reverse().join('');
   el.scrollTop = 0;
-  lastLogLen = S.log.length;
-  document.getElementById('logcount').textContent = `(${S.log.length} commits)`;
+  lastLogLen = total;
+  document.getElementById('logcount').textContent = `(${total.toLocaleString()} commits)`;
+}
+const logTotal = () => S.logN ?? S.log.length;
+// before(logTotal 값) 이후에 새로 쌓인 줄
+function newLines(before) {
+  const n = Math.min(logTotal() - before, S.log.length);
+  return n > 0 ? S.log.slice(-n) : [];
 }
 
 function renderRight() {
@@ -596,10 +604,10 @@ function schedule() {
 }
 function step() {
   if (!S || S.ending || modalOpen || topOpen) return;
-  const before = S.log.length;
+  const before = logTotal();
   const ageBefore = S.age;
   E.tick(S);
-  FX.reactToLines(S.log.slice(before));
+  FX.reactToLines(newLines(before));
   setTimeout(pulseFocus, 20);
   if (S.age > ageBefore) setTimeout(() => { SFX.play('bday'); const ab = document.querySelector('.age-badge') || document.querySelector('.agebar'); if (ab) { ab.classList.remove('bday'); void ab.offsetWidth; ab.classList.add('bday'); FX.floatText(ab, `🎂 ${S.age}세`, 'up'); } if (S.age % 10 === 0) FX.banner(`${S.age}세가 되었다`, 'HAPPY BIRTHDAY', 'good'); }, 30);
   save();

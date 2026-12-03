@@ -252,7 +252,9 @@ export function fmtDelta(k, v) {
 }
 
 // ───── 로그 ─────
+// 로그는 최근 600줄만 남긴다. 길이가 600에서 멈추므로 화면은 s.logN(지금까지 쌓인 줄 수)으로 새 줄을 알아챈다
 export function log(s, tag, msg, delta = '', extra = {}) {
+  s.logN = (s.logN ?? s.log.length) + 1;
   s.log.push({ h: hex7(), d: dateStr(s), tag, msg, delta, ...extra });
   if (s.log.length > 600) s.log.splice(0, s.log.length - 600);
 }

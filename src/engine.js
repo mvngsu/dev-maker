@@ -118,6 +118,7 @@ export function serialize(s) {
 export function deserialize(str) {
   const s = attachHelpers(JSON.parse(str));
   delete s.ext; // 이어 살기가 없어졌다: 예전 저장은 55세 정년에 끝난다
+  s.logN ??= s.log.length; // 예전 저장: 쌓인 로그 줄 수
   migrateStats(s);
   LIFE.ensureLife(s);
   // 상점이 없어졌으니 예전에 산 장비 효과도 거둔다
@@ -125,6 +126,13 @@ export function deserialize(str) {
   if (s.startup) ensureCompany(s.startup);
   HL.ensureMed(s);
   return s;
+}
+
+// 로그는 600줄에서 잘리므로 새 줄은 길이 대신 쌓인 줄 수(logN)로 센다
+const logCount = (s) => s.logN ?? s.log.length;
+function linesSince(s, before) {
+  const n = Math.min(logCount(s) - before, s.log.length);
+  return n > 0 ? s.log.slice(-n) : [];
 }
 
 // ───────────── 집중 ─────────────
@@ -352,9 +360,9 @@ export function devResolve(s, mult = 1, note = '') {
   s.pending = null;
   const eff = {};
   for (const [k, v] of Object.entries(ev.eff)) eff[k] = v > 0 && k !== 'commits' ? v * mult : v;
-  const before = s.log.length;
+  const before = logCount(s);
   log(s, ev.tag, ev.text + (note ? ` — ${note}` : ''), applyEffects(s, eff), { title: '개발 일상' });
-  const lines = s.log.slice(before);
+  const lines = linesSince(s, before);
   advance(s);
   return lines;
 }
@@ -631,13 +639,13 @@ export function choose(s, idx) {
     out = (ok ? c.success : c.fail) || {};
   }
   s.pending = null;
-  const before = s.log.length;
+  const before = logCount(s);
   const d = applyEffects(s, out);
   // 판정 없는 두 번째 이후 선택지(거절, 미루기 등)는 기본적으로 chore
   const tag = out.tag || (ok === false ? 'revert' : !c.check && idx > 0 ? 'chore' : ev.tag);
   if (out.log !== '') log(s, tag, out.log || c.labelText, d, { title: ev.title });
   if (out.run) out.run(s, G(s));
-  const lines = s.log.slice(before);
+  const lines = linesSince(s, before);
   advance(s);
   return { ok, prob, lines };
 }
