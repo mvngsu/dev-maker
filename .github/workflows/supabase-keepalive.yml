@@ -1,0 +1,18 @@
+# 수파베이스 무료 플랜은 7일 동안 요청이 없으면 프로젝트를 멈춘다.
+# 3일마다 공개 테이블을 한 번 읽어 깨워 둔다. 실패하면 이미 멈춘 것이니 대시보드에서 복구한다.
+name: supabase keepalive
+
+on:
+  schedule:
+    - cron: '0 0 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 명예의 전당 한 줄 읽기
+        run: |
+          curl -fsS -o /dev/null -w "%{http_code}\n" \
+            "https://ioajlhmcczzrdjswnpqk.supabase.co/rest/v1/hall_of_fame?select=*&limit=1" \
+            -H "apikey: sb_publishable__c8volQ7bgbds97vhJHtWg_7mkCTC6r"
